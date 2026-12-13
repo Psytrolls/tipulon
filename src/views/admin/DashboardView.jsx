@@ -151,7 +151,7 @@ export default function DashboardView({ onNavigateToReports, onNavigateToFollowU
           {/* Card A: Treatment Needed */}
           <div 
             onClick={() => onNavigateToFleet ? onNavigateToFleet('needed') : onNavigateToReports()}
-            className="bg-amber-50/90 border-2 border-amber-400/80 rounded-2xl p-5 shadow-xs hover:shadow-md hover:border-amber-500 cursor-pointer transition-all group relative overflow-hidden"
+            className="bg-gradient-to-br from-amber-50 to-amber-100/70 border-2 border-amber-300/70 rounded-3xl p-5 shadow-md hover:shadow-xl hover:border-amber-400 cursor-pointer transition-all group relative overflow-hidden"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-black text-amber-900 bg-amber-100 px-2 py-0.5 rounded-md">
@@ -170,7 +170,7 @@ export default function DashboardView({ onNavigateToReports, onNavigateToFollowU
           {/* Card B: Overdue */}
           <div 
             onClick={() => onNavigateToFleet ? onNavigateToFleet('overdue') : onNavigateToReports()}
-            className="bg-rose-50/90 border-2 border-rose-400/80 rounded-2xl p-5 shadow-xs hover:shadow-md hover:border-rose-500 cursor-pointer transition-all group relative overflow-hidden"
+            className="bg-gradient-to-br from-rose-50 to-rose-100/70 border-2 border-rose-300/70 rounded-3xl p-5 shadow-md hover:shadow-xl hover:border-rose-400 cursor-pointer transition-all group relative overflow-hidden"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-black text-rose-900 bg-rose-100 px-2 py-0.5 rounded-md">
@@ -189,7 +189,7 @@ export default function DashboardView({ onNavigateToReports, onNavigateToFollowU
           {/* Card C: Follow Up Queue */}
           <div 
             onClick={onNavigateToFollowUp}
-            className="bg-purple-50/90 border-2 border-purple-400/80 rounded-2xl p-5 shadow-xs hover:shadow-md hover:border-purple-500 cursor-pointer transition-all group relative overflow-hidden"
+            className="bg-gradient-to-br from-purple-50 to-purple-100/70 border-2 border-purple-300/70 rounded-3xl p-5 shadow-md hover:shadow-xl hover:border-purple-400 cursor-pointer transition-all group relative overflow-hidden"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-black text-purple-900 bg-purple-100 px-2 py-0.5 rounded-md">
@@ -209,7 +209,7 @@ export default function DashboardView({ onNavigateToReports, onNavigateToFollowU
         </div>
 
         {/* Action CTA Banner */}
-        <div className="bg-slate-900 text-white rounded-2xl p-3.5 px-5 flex items-center justify-between flex-wrap gap-3 shadow-sm">
+        <div className="bg-gradient-to-l from-slate-900 via-slate-900 to-emerald-950 text-white rounded-3xl p-3.5 px-5 flex items-center justify-between flex-wrap gap-3 shadow-lg shadow-slate-900/20 ring-1 ring-white/10">
           <div className="flex items-center gap-2.5">
             <span className="text-lg">⚡</span>
             <div>
@@ -241,7 +241,7 @@ export default function DashboardView({ onNavigateToReports, onNavigateToFollowU
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           
           {/* Total Reports */}
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs">
+          <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-lg shadow-slate-200/50">
             <div className="flex items-center justify-between mb-1">
               <span className="text-xs font-bold text-slate-600">סה"כ דוחות שבוצעו</span>
               <ShieldCheck className="w-4 h-4 text-slate-500" />
@@ -253,7 +253,7 @@ export default function DashboardView({ onNavigateToReports, onNavigateToFollowU
           </div>
 
           {/* Dan BaDarom */}
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex flex-col justify-between">
+          <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-lg shadow-slate-200/50 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs font-bold text-slate-700">דן בדרום</span>
@@ -286,7 +286,7 @@ export default function DashboardView({ onNavigateToReports, onNavigateToFollowU
           </div>
 
           {/* Dan Beer Sheva */}
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex flex-col justify-between">
+          <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-lg shadow-slate-200/50 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs font-bold text-slate-700">דן באר שבע</span>
@@ -319,7 +319,7 @@ export default function DashboardView({ onNavigateToReports, onNavigateToFollowU
           </div>
 
           {/* Closed in EDI */}
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs">
+          <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-lg shadow-slate-200/50">
             <div className="flex items-center justify-between mb-1">
               <span className="text-xs font-bold text-slate-700">סגור באדי (EDI)</span>
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -331,7 +331,7 @@ export default function DashboardView({ onNavigateToReports, onNavigateToFollowU
           </div>
 
           {/* Open in EDI */}
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs col-span-2 sm:col-span-1">
+          <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-lg shadow-slate-200/50 col-span-2 sm:col-span-1">
             <div className="flex items-center justify-between mb-1">
               <span className="text-xs font-bold text-slate-700">פתוח באדי</span>
               <Clock className="w-4 h-4 text-amber-600" />
@@ -349,7 +349,7 @@ export default function DashboardView({ onNavigateToReports, onNavigateToFollowU
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
         {/* Quick Action: Schedule Next Treatment Date */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+        <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-lg shadow-slate-200/50 space-y-4">
           <div>
             <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
               <CalendarDays className="w-5 h-5 text-emerald-600" />
@@ -409,7 +409,7 @@ export default function DashboardView({ onNavigateToReports, onNavigateToFollowU
         </div>
 
         {/* Recent Reports List */}
-        <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+        <div className="lg:col-span-2 bg-white rounded-3xl p-6 border border-slate-100 shadow-lg shadow-slate-200/50 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
               <Bus className="w-5 h-5 text-emerald-600" />
