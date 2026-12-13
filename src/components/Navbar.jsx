@@ -55,7 +55,7 @@ export default function Navbar({ currentView, setCurrentView }) {
 
   return (
     <header 
-      className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm transition-all"
+      className="bg-slate-900/85 backdrop-blur-xl border-b border-white/10 sticky top-0 z-40 shadow-lg shadow-black/20 transition-all"
       style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -63,12 +63,12 @@ export default function Navbar({ currentView, setCurrentView }) {
           
           {/* Logo & Brand */}
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => setCurrentView(isAdmin ? 'dashboard' : 'new-treatment')}>
-            <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-md shadow-emerald-200">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white shadow-lg shadow-emerald-500/40">
               <Bus className="w-6 h-6" />
             </div>
             <div>
-              <span className="font-extrabold text-xl text-slate-900 tracking-tight">טיפולון</span>
-              <span className="hidden sm:inline-block mr-2 text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+              <span className="font-extrabold text-xl text-white tracking-tight">טיפולון</span>
+              <span className="hidden sm:inline-block mr-2 text-xs font-medium text-emerald-300 bg-emerald-500/15 border border-emerald-500/20 px-2 py-0.5 rounded-full">
                 טיפול מונע באוטובוסים
               </span>
             </div>
@@ -85,8 +85,8 @@ export default function Navbar({ currentView, setCurrentView }) {
                   onClick={() => handleNav(link.id)}
                   className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
                     active
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                      : 'text-slate-300 hover:text-white hover:bg-white/5'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -98,15 +98,15 @@ export default function Navbar({ currentView, setCurrentView }) {
 
           {/* User Info & Actions */}
           <div className="flex items-center gap-2">
-            <div className="hidden sm:flex items-center gap-2.5 bg-slate-100/90 border border-slate-200/80 rounded-full py-1 px-3 shadow-inner">
+            <div className="hidden sm:flex items-center gap-2.5 bg-white/5 border border-white/10 rounded-full py-1 px-3">
               <div className="flex flex-col text-right">
-                <span className="text-xs font-black text-slate-800 leading-tight">{user.fullName}</span>
-                <span className="text-[10px] font-semibold text-slate-500 leading-none">
+                <span className="text-xs font-black text-slate-100 leading-tight">{user.fullName}</span>
+                <span className="text-[10px] font-semibold text-slate-400 leading-none">
                   {isAdmin ? 'מנהל מערכת' : 'טכנאי שטח'}
                 </span>
               </div>
               <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                isAdmin ? 'bg-purple-100 text-purple-800' : 'bg-emerald-100 text-emerald-800'
+                isAdmin ? 'bg-purple-500/20 text-purple-300' : 'bg-emerald-500/20 text-emerald-300'
               }`}>
                 {isAdmin ? 'מנהל' : 'טכנאי'}
               </span>
@@ -117,17 +117,17 @@ export default function Navbar({ currentView, setCurrentView }) {
               target="_blank"
               rel="noopener noreferrer"
               title="מדריך הפעלה והדרכה"
-              className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors flex items-center justify-center gap-1 text-xs font-bold"
+              className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-slate-300 hover:text-emerald-300 hover:bg-white/5 transition-colors flex items-center justify-center gap-1 text-xs font-bold"
               aria-label="מדריך הפעלה והדרכה"
             >
-              <BookOpen className="w-5 h-5 text-emerald-600" />
+              <BookOpen className="w-5 h-5 text-emerald-400" />
               <span className="hidden md:inline">הדרכה</span>
             </a>
 
             <button
               onClick={logout}
               title="התנתק מהמערכת"
-              className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors flex items-center justify-center"
+              className="min-w-[44px] min-h-[44px] p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors flex items-center justify-center"
               aria-label="התנתק מהמערכת"
             >
               <LogOut className="w-5 h-5" />
@@ -136,7 +136,7 @@ export default function Navbar({ currentView, setCurrentView }) {
             {/* Mobile menu toggle */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden min-w-[44px] min-h-[44px] p-2 rounded-xl text-slate-700 hover:bg-slate-100 flex items-center justify-center"
+              className="lg:hidden min-w-[44px] min-h-[44px] p-2 rounded-xl text-slate-200 hover:bg-white/10 flex items-center justify-center"
               aria-label={mobileMenuOpen ? 'סגור תפריט ניווט' : 'פתח תפריט ניווט'}
               aria-expanded={mobileMenuOpen}
             >
@@ -148,10 +148,10 @@ export default function Navbar({ currentView, setCurrentView }) {
 
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-slate-200 bg-white px-4 pt-2 pb-4 space-y-1 shadow-lg">
-          <div className="py-2 border-b border-slate-100 mb-2">
-            <p className="text-sm font-bold text-slate-800">{user.fullName}</p>
-            <p className="text-xs text-slate-500">{user.phone} ({isAdmin ? 'מנהל' : 'טכנאי'})</p>
+        <div className="lg:hidden border-t border-white/10 bg-slate-900/95 backdrop-blur-xl px-4 pt-2 pb-4 space-y-1 shadow-lg">
+          <div className="py-2 border-b border-white/10 mb-2">
+            <p className="text-sm font-bold text-slate-100">{user.fullName}</p>
+            <p className="text-xs text-slate-400">{user.phone} ({isAdmin ? 'מנהל' : 'טכנאי'})</p>
           </div>
           {links.map((link) => {
             const Icon = link.icon;
@@ -162,8 +162,8 @@ export default function Navbar({ currentView, setCurrentView }) {
                 onClick={() => handleNav(link.id)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-base font-semibold text-right transition-colors ${
                   active
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'text-slate-700 hover:bg-slate-50'
+                    ? 'bg-emerald-500/15 text-emerald-300'
+                    : 'text-slate-200 hover:bg-white/5'
                 }`}
               >
                 <Icon className="w-5 h-5" />
@@ -176,9 +176,9 @@ export default function Navbar({ currentView, setCurrentView }) {
             href="/guide.html"
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-base font-bold text-emerald-700 bg-emerald-50/70 hover:bg-emerald-100 transition-colors text-right mt-2"
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-base font-bold text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors text-right mt-2"
           >
-            <BookOpen className="w-5 h-5 text-emerald-600" />
+            <BookOpen className="w-5 h-5 text-emerald-400" />
             <span>מדריך הפעלה והדרכה 📖</span>
           </a>
         </div>
