@@ -29,6 +29,18 @@ function toMins(hhmm) {
   return h * 60 + m;
 }
 
+// The station where a bus idles during a break = the destination of the trip
+// before it. Descriptions look like "<code> : <from> - <to>", so take the part
+// after " : " and then the last segment after " - ".
+function endStation(desc) {
+  if (!desc) return '';
+  let s = String(desc).trim();
+  const ci = s.indexOf(' : ');
+  if (ci !== -1) s = s.slice(ci + 3).trim();
+  const parts = s.split(' - ');
+  return parts[parts.length - 1].trim();
+}
+
 // Convert an "HH:MM" (today) into a datetime-local input value in local time.
 function slotToLocalInput(hhmm) {
   const [h, m] = hhmm.split(':').map(Number);
@@ -280,6 +292,7 @@ export default function TakalotView({ onStartTreatment }) {
                       const endM = toMins(task.endTime);
                       const nextM = next ? toMins(next.startTime) : null;
                       const gap = (endM != null && nextM != null) ? nextM - endM : null;
+                      const station = endStation(task.description);
                       const active = selectedSlot === i;
                       return (
                         <React.Fragment key={i}>
@@ -293,13 +306,20 @@ export default function TakalotView({ onStartTreatment }) {
                           {next && gap != null && gap > 0 && (
                             <button
                               type="button"
-                              onClick={() => pickSlot({ startTime: task.endTime, endTime: next.startTime, minutes: gap, location: next.accName || task.accName || '' }, i)}
-                              className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 border-2 border-dashed transition-all ${active ? 'bg-emerald-600 border-emerald-600 text-white shadow-md' : 'bg-emerald-50/40 border-emerald-200 hover:bg-emerald-50 hover:border-emerald-400'}`}
+                              onClick={() => pickSlot({ startTime: task.endTime, endTime: next.startTime, minutes: gap, location: station }, i)}
+                              className={`w-full rounded-lg px-2.5 py-1.5 border-2 border-dashed transition-all ${active ? 'bg-emerald-600 border-emerald-600 text-white shadow-md' : 'bg-emerald-50/40 border-emerald-200 hover:bg-emerald-50 hover:border-emerald-400'}`}
                             >
-                              <span className={`text-xs font-bold flex items-center gap-1 ${active ? 'text-white' : 'text-emerald-800'}`}>
-                                {active && <Check className="w-3.5 h-3.5" />} הפסקה · {gap} דק׳
-                              </span>
-                              <span className={`text-[10px] font-mono ${active ? 'text-emerald-100' : 'text-emerald-600'}`} dir="ltr">{task.endTime}</span>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className={`text-xs font-bold flex items-center gap-1 ${active ? 'text-white' : 'text-emerald-800'}`}>
+                                  {active && <Check className="w-3.5 h-3.5" />} הפסקה · {gap} דק׳
+                                </span>
+                                <span className={`text-[10px] font-mono ${active ? 'text-emerald-100' : 'text-emerald-600'}`} dir="ltr">{task.endTime}</span>
+                              </div>
+                              {station && (
+                                <div className={`flex items-center gap-1 text-[11px] mt-0.5 ${active ? 'text-emerald-50' : 'text-slate-600'}`}>
+                                  <MapPin className="w-3 h-3 flex-shrink-0" /> <span className="truncate">{station}</span>
+                                </div>
+                              )}
                             </button>
                           )}
                         </React.Fragment>
