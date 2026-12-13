@@ -1,0 +1,295 @@
+import express from 'express';
+import { db, logAudit } from '../db.js';
+import { requireAuth, requireAdmin } from '../auth.js';
+import { validateBusNumber } from '../validators.js';
+import { safeError } from '../utils/logger.js';
+
+const router = express.Router();
+
+const VALID_SEVERITY = ['רגיל', 'דחוף'];
+const VALID_STATUS = ['פתוחה', 'מתוזמנת', 'בוצעה', 'בוטלה'];
+
+// POST /api/takalot/bulk - Admin opens proactive faults for many buses at once.
+// Body: { busNumbers: "<pasted text>", productName?, description, severity? }
+router.post('/bulk', requireAdmin, (req, res) => {
+  try {
+    const { busNumbers, productName, description, severity } = req.body || {};
+
+    const desc = String(description || '').trim();
+    if (!desc) {
+      return res.status(400).json({ error: 'חובה להזין תיאור לתקלה' });
+    }
+    if (desc.length > 500) {
+      return res.status(400).json({ error: 'תיאור התקלה ארוך מדי (עד 500 תווים)' });
+    }
+
+    const sev = VALID_SEVERITY.includes(severity) ? severity : 'רגיל';
+    const product = productName ? String(productName).trim().slice(0, 100) : null;
+
+    // Parse pasted text into bus-number tokens (newlines, commas, spaces, tabs, semicolons).
+    const rawTokens = String(busNumbers || '')
+      .split(/[\s,;]+/)
+      .map(t => t.replace(/[^0-9]/g, ''))
+      .filter(Boolean);
+
+    if (rawTokens.length === 0) {
+      return res.status(400).json({ error: 'לא זוהו מספרי אוטובוס ברשימה' });
+    }
+    if (rawTokens.length > 1000) {
+      return res.status(400).json({ error: 'יותר מדי מספרים ברשימה (עד 1000)' });
+    }
+
+    const invalid = [];
+    const notFound = [];
+    const seen = new Set();
+    let duplicates = 0;
+    const toOpen = []; // { busNumber, operator }
+
+    const busStmt = db.prepare('SELECT bus_number, operator FROM buses WHERE bus_number = ?');
+
+    for (const token of rawTokens) {
+      if (seen.has(token)) { duplicates++; continue; }
+      seen.add(token);
+
+      const validationError = validateBusNumber(token);
+      if (validationError) { invalid.push(token); continue; }
+
+      const bus = busStmt.get(token);
+      if (!bus) { notFound.push(token); continue; }
+
+      toOpen.push({ busNumber: token, operator: bus.operator || 'דן באר שבע' });
+    }
+
+    const insertStmt = db.prepare(`
+      INSERT INTO takalot (bus_number, operator, product_name, description, severity, status, opened_by, opened_by_name)
+      VALUES (?, ?, ?, ?, ?, 'פתוחה', ?, ?)
+    `);
+
+    const createdIds = [];
+    db.exec('BEGIN');
+    try {
+      for (const row of toOpen) {
+        const info = insertStmt.run(
+          row.busNumber, row.operator, product, desc, sev, req.user.id, req.user.fullName
+        );
+        createdIds.push(Number(info.lastInsertRowid));
+      }
+      db.exec('COMMIT');
+    } catch (txErr) {
+      db.exec('ROLLBACK');
+      throw txErr;
+    }
+
+    logAudit(
+      req.user.id,
+      req.user.fullName,
+      'פתיחת תקלות יזומות (מרובה)',
+      'תקלה יזומה',
+      null,
+      `נפתחו ${createdIds.length} תקלות (${sev}${product ? `, ${product}` : ''}) ע"י ${req.user.fullName}. דולגו: ${duplicates} כפולים, ${notFound.length} לא נמצאו, ${invalid.length} לא תקינים.`
+    );
+
+    res.status(201).json({
+      success: true,
+      opened: createdIds.length,
+      duplicatesRemoved: duplicates,
+      notFound,
+      invalid,
+      createdIds
+    });
+  } catch (err) {
+    safeError('Bulk open takalot error:', err);
+    res.status(500).json({ error: 'שגיאה בפתיחת תקלות' });
+  }
+});
+
+// GET /api/takalot - List. Admin sees all; technician sees the open pool + their own.
+// Optional ?status=<one of VALID_STATUS>
+router.get('/', requireAuth, (req, res) => {
+  try {
+    const isAdmin = req.user.role === 'admin';
+    const statusFilter = req.query.status;
+
+    const where = [];
+    const params = [];
+
+    if (!isAdmin) {
+      // Technician: unassigned open faults, or any fault assigned to them.
+      where.push("(status = 'פתוחה' OR technician_id = ?)");
+      params.push(req.user.id);
+    }
+
+    if (statusFilter && VALID_STATUS.includes(statusFilter)) {
+      where.push('status = ?');
+      params.push(statusFilter);
+    }
+
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+    const rows = db.prepare(`
+      SELECT * FROM takalot
+      ${whereSql}
+      ORDER BY
+        CASE status WHEN 'בוצעה' THEN 1 WHEN 'בוטלה' THEN 2 ELSE 0 END,
+        CASE severity WHEN 'דחוף' THEN 0 ELSE 1 END,
+        scheduled_at IS NULL,
+        scheduled_at ASC,
+        created_at DESC
+    `).all(...params);
+
+    res.json({ takalot: rows });
+  } catch (err) {
+    safeError('List takalot error:', err);
+    res.status(500).json({ error: 'שגיאה בטעינת תקלות' });
+  }
+});
+
+// Helper: load a takala and enforce access (admin, owner, or still-open pool).
+function loadTakalaForUser(req, res) {
+  const id = Number(req.params.id);
+  if (!id || isNaN(id)) {
+    res.status(400).json({ error: 'מזהה תקלה לא תקין' });
+    return null;
+  }
+  const takala = db.prepare('SELECT * FROM takalot WHERE id = ?').get(id);
+  if (!takala) {
+    res.status(404).json({ error: 'תקלה לא נמצאה' });
+    return null;
+  }
+  return takala;
+}
+
+// PATCH /api/takalot/:id/schedule - Technician claims a fault and sets a time from the work schedule.
+// Body: { scheduledAt, scheduledLocation? }
+router.patch('/:id/schedule', requireAuth, (req, res) => {
+  try {
+    const takala = loadTakalaForUser(req, res);
+    if (!takala) return;
+
+    if (takala.status === 'בוצעה' || takala.status === 'בוטלה') {
+      return res.status(400).json({ error: 'לא ניתן לתזמן תקלה שכבר טופלה או בוטלה' });
+    }
+
+    const isAdmin = req.user.role === 'admin';
+    // If already claimed by another technician, only that technician or an admin may reschedule.
+    if (takala.technician_id && takala.technician_id !== req.user.id && !isAdmin) {
+      return res.status(409).json({ error: 'התקלה כבר שובצה לטכנאי אחר' });
+    }
+
+    const { scheduledAt, scheduledLocation } = req.body || {};
+    const when = new Date(scheduledAt);
+    if (!scheduledAt || isNaN(when.getTime())) {
+      return res.status(400).json({ error: 'זמן מתוזמן לא תקין' });
+    }
+    const location = scheduledLocation ? String(scheduledLocation).trim().slice(0, 200) : null;
+
+    // The technician claiming it becomes the owner (admins keep an existing owner if set).
+    const assignee = takala.technician_id && isAdmin ? takala.technician_id : req.user.id;
+
+    db.prepare(`
+      UPDATE takalot
+      SET technician_id = ?, scheduled_at = ?, scheduled_location = ?, status = 'מתוזמנת',
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(assignee, when.toISOString(), location, takala.id);
+
+    logAudit(
+      req.user.id,
+      req.user.fullName,
+      'תזמון תקלה יזומה',
+      'תקלה יזומה',
+      takala.id,
+      `תקלה #${takala.id} (אוטובוס ${takala.bus_number}) תוזמנה ל-${when.toISOString()}${location ? ` (${location})` : ''} ע"י ${req.user.fullName}`
+    );
+
+    res.json({ success: true, id: takala.id, status: 'מתוזמנת', scheduledAt: when.toISOString(), scheduledLocation: location });
+  } catch (err) {
+    safeError('Schedule takala error:', err);
+    res.status(500).json({ error: 'שגיאה בתזמון התקלה' });
+  }
+});
+
+// PATCH /api/takalot/:id/status - Update status (mark done / cancel / reopen).
+// Body: { status, reportId? }
+router.patch('/:id/status', requireAuth, (req, res) => {
+  try {
+    const takala = loadTakalaForUser(req, res);
+    if (!takala) return;
+
+    const { status, reportId } = req.body || {};
+    if (!VALID_STATUS.includes(status)) {
+      return res.status(400).json({ error: 'סטטוס תקלה לא תקין' });
+    }
+
+    const isAdmin = req.user.role === 'admin';
+    // Only an admin or the assigned technician may change status. Cancelling is admin-only.
+    if (!isAdmin && takala.technician_id !== req.user.id) {
+      return res.status(403).json({ error: 'אין הרשאה לעדכן תקלה של טכנאי אחר' });
+    }
+    if (status === 'בוטלה' && !isAdmin) {
+      return res.status(403).json({ error: 'ביטול תקלה מורשה למנהל בלבד' });
+    }
+
+    const completedAt = status === 'בוצעה' ? new Date().toISOString() : null;
+    const linkedReport = reportId && !isNaN(Number(reportId)) ? Number(reportId) : takala.report_id;
+
+    db.prepare(`
+      UPDATE takalot
+      SET status = ?, completed_at = COALESCE(?, completed_at), report_id = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(status, completedAt, linkedReport, takala.id);
+
+    logAudit(
+      req.user.id,
+      req.user.fullName,
+      'עדכון סטטוס תקלה יזומה',
+      'תקלה יזומה',
+      takala.id,
+      `תקלה #${takala.id} (אוטובוס ${takala.bus_number}) עודכנה ל-"${status}" ע"י ${req.user.fullName}`
+    );
+
+    res.json({ success: true, id: takala.id, status });
+  } catch (err) {
+    safeError('Update takala status error:', err);
+    res.status(500).json({ error: 'שגיאה בעדכון סטטוס התקלה' });
+  }
+});
+
+// PATCH /api/takalot/:id/edi - Toggle "closed in EDI" after the fault is handled.
+// Body: { isEdiClosed }
+router.patch('/:id/edi', requireAuth, (req, res) => {
+  try {
+    const takala = loadTakalaForUser(req, res);
+    if (!takala) return;
+
+    const isAdmin = req.user.role === 'admin';
+    if (!isAdmin && takala.technician_id !== req.user.id) {
+      return res.status(403).json({ error: 'אין הרשאה לעדכן תקלה של טכנאי אחר' });
+    }
+
+    const closed = req.body && req.body.isEdiClosed ? 1 : 0;
+    const now = closed ? new Date().toISOString() : null;
+
+    db.prepare(`
+      UPDATE takalot
+      SET is_edi_closed = ?, edi_closed_at = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(closed, now, takala.id);
+
+    logAudit(
+      req.user.id,
+      req.user.fullName,
+      closed ? 'סגירת תקלה באדי' : 'ביטול סגירת תקלה באדי',
+      'תקלה יזומה',
+      takala.id,
+      `תקלה #${takala.id} (אוטובוס ${takala.bus_number}) עודכנה ל-${closed ? 'סגורה באדי' : 'פתוחה באדי'} ע"י ${req.user.fullName}`
+    );
+
+    res.json({ success: true, id: takala.id, isEdiClosed: closed === 1, ediClosedAt: now });
+  } catch (err) {
+    safeError('Update takala EDI status error:', err);
+    res.status(500).json({ error: 'שגיאה בעדכון סטטוס אדי של התקלה' });
+  }
+});
+
+export default router;

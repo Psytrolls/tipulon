@@ -11,6 +11,8 @@ import ReportsView from './views/admin/ReportsView';
 import AuditLogsView from './views/admin/AuditLogsView';
 import FleetView from './views/admin/FleetView';
 import DepotMapView from './views/technician/DepotMapView';
+import TakalotView from './views/technician/TakalotView';
+import OpenTakalotView from './views/admin/OpenTakalotView';
 import ErrorBoundary from './components/ErrorBoundary';
 import InstallPwaBanner from './components/InstallPwaBanner';
 import MustChangePasswordModal from './components/MustChangePasswordModal';
@@ -51,7 +53,7 @@ export default function App() {
 
   // Guard admin views
   let viewToRender = currentView;
-  const adminOnlyViews = ['dashboard', 'fleet', 'follow-up', 'products', 'users', 'audit-logs'];
+  const adminOnlyViews = ['dashboard', 'fleet', 'follow-up', 'products', 'users', 'audit-logs', 'open-takalot'];
   if (!isAdmin && adminOnlyViews.includes(currentView)) {
     viewToRender = 'new-treatment';
   }
@@ -111,6 +113,19 @@ export default function App() {
 
         {viewToRender === 'follow-up' && isAdmin && (
           <FollowUpQueueView onViewReport={handleViewReportFromQueue} />
+        )}
+
+        {viewToRender === 'takalot' && (
+          <TakalotView
+            onStartTreatment={(busNum) => {
+              setPreselectedBusNumber(busNum);
+              setCurrentView('new-treatment');
+            }}
+          />
+        )}
+
+        {viewToRender === 'open-takalot' && isAdmin && (
+          <OpenTakalotView />
         )}
 
         {viewToRender === 'reports' && (

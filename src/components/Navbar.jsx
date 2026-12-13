@@ -13,7 +13,9 @@ import {
   X,
   AlertTriangle,
   MapPin,
-  BookOpen
+  BookOpen,
+  Wrench,
+  PlusCircle
 } from 'lucide-react';
 
 export default function Navbar({ currentView, setCurrentView }) {
@@ -26,6 +28,7 @@ export default function Navbar({ currentView, setCurrentView }) {
 
   const techLinks = [
     { id: 'new-treatment', label: 'טיפול חדש', icon: ClipboardCheck },
+    { id: 'takalot', label: 'תקלות יזומות', icon: Wrench },
     { id: 'depot-map', label: 'מפת חניונים 🗺️', icon: MapPin },
     { id: 'reports', label: 'היסטוריית טיפולים', icon: FileText },
   ];
@@ -33,6 +36,8 @@ export default function Navbar({ currentView, setCurrentView }) {
   const adminLinks = [
     { id: 'dashboard', label: 'לוח בקרה', icon: LayoutDashboard },
     { id: 'fleet', label: 'צי אוטובוסים', icon: Bus },
+    { id: 'takalot', label: 'תקלות יזומות', icon: Wrench },
+    { id: 'open-takalot', label: 'פתיחת תקלות', icon: PlusCircle },
     { id: 'depot-map', label: 'מפת חניונים 🗺️', icon: MapPin },
     { id: 'follow-up', label: 'תור המשך טיפול', icon: AlertTriangle },
     { id: 'reports', label: 'דוחות והיסטוריה', icon: FileText },
