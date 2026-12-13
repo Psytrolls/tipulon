@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff } from 'lucide-react';
+import { enqueueComplete, pendingIds } from '../../utils/offlineQueue';
 
 const TABS = [
   { id: 'פתוחה', label: 'לטיפול' },
@@ -64,6 +65,7 @@ export default function TakalotView({ onStartTreatment }) {
   const [completing, setCompleting] = useState(null);
   const [resolutionText, setResolutionText] = useState('');
   const [copiedId, setCopiedId] = useState(null);
+  const [pending, setPending] = useState(pendingIds());
 
   const load = async () => {
     try {
@@ -81,6 +83,18 @@ export default function TakalotView({ onStartTreatment }) {
   };
 
   useEffect(() => { load(); }, []);
+
+  // Track queued offline completions; reload once they sync through.
+  useEffect(() => {
+    const refresh = () => setPending(pendingIds());
+    const onFlushed = () => { refresh(); load(); };
+    window.addEventListener('tipulon-queue-changed', refresh);
+    window.addEventListener('tipulon-queue-flushed', onFlushed);
+    return () => {
+      window.removeEventListener('tipulon-queue-changed', refresh);
+      window.removeEventListener('tipulon-queue-flushed', onFlushed);
+    };
+  }, []);
 
   const openSchedule = (t) => {
     setScheduling(t);
@@ -141,16 +155,29 @@ export default function TakalotView({ onStartTreatment }) {
 
   const submitComplete = async () => {
     if (!completing) return;
+    const note = resolutionText.trim() || null;
+
+    // No signal → queue it; it syncs automatically when back online.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      enqueueComplete(completing.id, note);
+      setPending(pendingIds());
+      setCompleting(null);
+      return;
+    }
+
     setActionLoading(true);
     try {
       const res = await fetch(`/api/takalot/${completing.id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'בוצעה', resolution: resolutionText.trim() || null })
+        body: JSON.stringify({ status: 'בוצעה', resolution: note })
       });
       if (res.ok) { setCompleting(null); load(); }
     } catch (err) {
-      console.error('Complete takala error:', err);
+      // Network dropped mid-request → queue so the work isn't lost.
+      enqueueComplete(completing.id, note);
+      setPending(pendingIds());
+      setCompleting(null);
     } finally {
       setActionLoading(false);
     }
@@ -285,7 +312,9 @@ export default function TakalotView({ onStartTreatment }) {
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map(t => (
+          {filtered.map(t => {
+          const isPending = pending.includes(t.id);
+          return (
             <div key={t.id} className={`bg-white rounded-2xl border shadow-sm p-4 ${t.severity === 'דחוף' && t.status !== 'בוצעה' ? 'border-rose-200 border-r-4 border-r-rose-500' : 'border-slate-200'}`}>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -345,7 +374,7 @@ export default function TakalotView({ onStartTreatment }) {
                     <button onClick={() => openSchedule(t)} className="flex-1 py-2.5 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm">
                       <Calendar className="w-4 h-4" /> קבע זמן
                     </button>
-                    <button onClick={() => openComplete(t)} disabled={actionLoading} className="py-2.5 px-3 border border-emerald-200 text-emerald-700 text-sm font-bold rounded-xl hover:bg-emerald-50 disabled:opacity-50" title="סמן כבוצע">
+                    <button onClick={() => openComplete(t)} disabled={actionLoading || isPending} className="py-2.5 px-3 border border-emerald-200 text-emerald-700 text-sm font-bold rounded-xl hover:bg-emerald-50 disabled:opacity-50" title="סמן כבוצע">
                       <Check className="w-4 h-4" />
                     </button>
                   </>
@@ -353,7 +382,7 @@ export default function TakalotView({ onStartTreatment }) {
                 {t.status === 'מתוזמנת' && (
                   <>
                     <button onClick={() => openSchedule(t)} className="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold rounded-xl">שנה זמן</button>
-                    <button onClick={() => openComplete(t)} disabled={actionLoading} className="flex-1 py-2.5 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm disabled:opacity-50">
+                    <button onClick={() => openComplete(t)} disabled={actionLoading || isPending} className="flex-1 py-2.5 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm disabled:opacity-50">
                       <Check className="w-4 h-4" /> סמן כבוצע
                     </button>
                   </>
@@ -398,8 +427,15 @@ export default function TakalotView({ onStartTreatment }) {
                   <ClipboardList className="w-4 h-4" /> פתח גם טיפול מונע לרכב (רישום נפרד)
                 </button>
               )}
+
+              {isPending && (
+                <div className="mt-2 flex items-center justify-center gap-1.5 text-[11px] font-black text-amber-800 bg-amber-50 border border-amber-200 rounded-lg py-1.5">
+                  <CloudOff className="w-3.5 h-3.5" /> סומן כבוצע — ממתין לסנכרון
+                </div>
+              )}
             </div>
-          ))}
+          );
+          })}
         </div>
       )}
 

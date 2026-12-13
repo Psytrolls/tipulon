@@ -1,4 +1,5 @@
 const CACHE_NAME = 'tipulon-cache-v10';
+const API_CACHE = 'tipulon-api-v1';
 const STATIC_ASSETS = [
   '/',
   '/manifest.json',
@@ -17,10 +18,11 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  const keep = [CACHE_NAME, API_CACHE];
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        keys.filter((key) => !keep.includes(key)).map((key) => caches.delete(key))
       );
     }).then(() => self.clients.claim())
   );
@@ -28,9 +30,26 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  
-  // API requests should always go to network directly
+
+  // API requests
   if (request.url.includes('/api/')) {
+    // A few read-only endpoints are cached so the technician can still view
+    // their faults with no signal. Everything else stays network-only.
+    const offlineReadable = request.method === 'GET' &&
+      (request.url.includes('/api/takalot') || request.url.includes('/api/auth/me'));
+    if (!offlineReadable) return;
+
+    event.respondWith(
+      fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(API_CACHE).then((cache) => cache.put(request, clone));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(request))
+    );
     return;
   }
 
