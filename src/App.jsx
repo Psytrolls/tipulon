@@ -16,8 +16,10 @@ import TakalotHistoryView from './views/technician/TakalotHistoryView';
 import OpenTakalotView from './views/admin/OpenTakalotView';
 import ErrorBoundary from './components/ErrorBoundary';
 import InstallPwaBanner from './components/InstallPwaBanner';
+import OfflineIndicator from './components/OfflineIndicator';
 import PushPrompt from './components/PushPrompt';
 import MustChangePasswordModal from './components/MustChangePasswordModal';
+import { flushQueue } from './utils/offlineQueue';
 import { refreshPushIfGranted } from './utils/push';
 
 export default function App() {
@@ -39,6 +41,15 @@ export default function App() {
       // Keep this device's push subscription fresh if already granted.
       refreshPushIfGranted();
     }
+  }, [user]);
+
+  // Replay any queued offline actions on load and whenever the signal returns.
+  useEffect(() => {
+    if (!user) return;
+    const flush = () => flushQueue();
+    flush();
+    window.addEventListener('online', flush);
+    return () => window.removeEventListener('online', flush);
   }, [user]);
 
   if (loading) {
@@ -77,6 +88,7 @@ export default function App() {
     <div className="min-h-screen bg-gradient-to-b from-slate-100 via-slate-50 to-white flex flex-col pb-[64px] lg:pb-0">
       <InstallPwaBanner />
       <PushPrompt />
+      <OfflineIndicator />
       {user?.mustChangePin && <MustChangePasswordModal />}
       <Navbar currentView={viewToRender} setCurrentView={(v) => { setActiveReportId(null); setFleetInitialFilter(''); setCurrentView(v); }} />
 
