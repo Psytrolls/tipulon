@@ -9,6 +9,37 @@ const router = express.Router();
 const VALID_SEVERITY = ['רגיל', 'דחוף'];
 const VALID_STATUS = ['פתוחה', 'מתוזמנת', 'בוצעה', 'בוטלה'];
 
+// Parse pasted free text into bus numbers and classify each against the fleet.
+// Returns { total, duplicates, invalid[], notFound[], found[{busNumber,operator}] }.
+function classifyBusNumbers(rawText) {
+  const rawTokens = String(rawText || '')
+    .split(/[\s,;]+/)
+    .map(t => t.replace(/[^0-9]/g, ''))
+    .filter(Boolean);
+
+  const seen = new Set();
+  let duplicates = 0;
+  const invalid = [];
+  const notFound = [];
+  const found = [];
+
+  const busStmt = db.prepare('SELECT bus_number, operator FROM buses WHERE bus_number = ?');
+
+  for (const token of rawTokens) {
+    if (seen.has(token)) { duplicates++; continue; }
+    seen.add(token);
+
+    if (validateBusNumber(token)) { invalid.push(token); continue; }
+
+    const bus = busStmt.get(token);
+    if (!bus) { notFound.push(token); continue; }
+
+    found.push({ busNumber: token, operator: bus.operator || 'דן באר שבע' });
+  }
+
+  return { total: rawTokens.length, duplicates, invalid, notFound, found };
+}
+
 // POST /api/takalot/bulk - Admin opens proactive faults for many buses at once.
 // Body: { busNumbers: "<pasted text>", productName?, description, severity? }
 router.post('/bulk', requireAdmin, (req, res) => {
@@ -26,38 +57,13 @@ router.post('/bulk', requireAdmin, (req, res) => {
     const sev = VALID_SEVERITY.includes(severity) ? severity : 'רגיל';
     const product = productName ? String(productName).trim().slice(0, 100) : null;
 
-    // Parse pasted text into bus-number tokens (newlines, commas, spaces, tabs, semicolons).
-    const rawTokens = String(busNumbers || '')
-      .split(/[\s,;]+/)
-      .map(t => t.replace(/[^0-9]/g, ''))
-      .filter(Boolean);
+    const { total, duplicates, invalid, notFound, found: toOpen } = classifyBusNumbers(busNumbers);
 
-    if (rawTokens.length === 0) {
+    if (total === 0) {
       return res.status(400).json({ error: 'לא זוהו מספרי אוטובוס ברשימה' });
     }
-    if (rawTokens.length > 1000) {
+    if (total > 1000) {
       return res.status(400).json({ error: 'יותר מדי מספרים ברשימה (עד 1000)' });
-    }
-
-    const invalid = [];
-    const notFound = [];
-    const seen = new Set();
-    let duplicates = 0;
-    const toOpen = []; // { busNumber, operator }
-
-    const busStmt = db.prepare('SELECT bus_number, operator FROM buses WHERE bus_number = ?');
-
-    for (const token of rawTokens) {
-      if (seen.has(token)) { duplicates++; continue; }
-      seen.add(token);
-
-      const validationError = validateBusNumber(token);
-      if (validationError) { invalid.push(token); continue; }
-
-      const bus = busStmt.get(token);
-      if (!bus) { notFound.push(token); continue; }
-
-      toOpen.push({ busNumber: token, operator: bus.operator || 'דן באר שבע' });
     }
 
     const insertStmt = db.prepare(`
@@ -100,6 +106,24 @@ router.post('/bulk', requireAdmin, (req, res) => {
   } catch (err) {
     safeError('Bulk open takalot error:', err);
     res.status(500).json({ error: 'שגיאה בפתיחת תקלות' });
+  }
+});
+
+// POST /api/takalot/validate - Live check of pasted numbers against the fleet (no insert).
+router.post('/validate', requireAdmin, (req, res) => {
+  try {
+    const { total, duplicates, invalid, notFound, found } = classifyBusNumbers(req.body && req.body.busNumbers);
+    res.json({
+      total,
+      duplicatesRemoved: duplicates,
+      foundCount: found.length,
+      found: found.map(f => f.busNumber),
+      notFound,
+      invalid
+    });
+  } catch (err) {
+    safeError('Validate bus numbers error:', err);
+    res.status(500).json({ error: 'שגיאה בבדיקת מספרי אוטובוס' });
   }
 });
 
