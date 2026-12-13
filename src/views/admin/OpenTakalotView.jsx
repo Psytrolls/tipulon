@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AlertTriangle, Plus, CheckCircle2, ClipboardList } from 'lucide-react';
 
 export default function OpenTakalotView() {
@@ -17,17 +17,32 @@ export default function OpenTakalotView() {
       .catch(err => console.error('Failed to load products:', err));
   }, []);
 
-  // Client-side preview of how many unique bus numbers were pasted.
-  const parsed = useMemo(() => {
-    const tokens = String(busText)
-      .split(/[\s,;]+/)
-      .map(t => t.replace(/[^0-9]/g, ''))
-      .filter(Boolean);
-    return Array.from(new Set(tokens));
+  const [check, setCheck] = useState(null);
+  const [checking, setChecking] = useState(false);
+
+  // Live-validate pasted numbers against the fleet (debounced) — real DB check, not a token count.
+  useEffect(() => {
+    if (!/\d/.test(busText)) { setCheck(null); setChecking(false); return; }
+    setChecking(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/takalot/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ busNumbers: busText })
+        });
+        if (res.ok) setCheck(await res.json());
+      } catch (err) {
+        console.error('Validate error:', err);
+      } finally {
+        setChecking(false);
+      }
+    }, 450);
+    return () => clearTimeout(timer);
   }, [busText]);
 
   const submit = async () => {
-    if (!description.trim() || parsed.length === 0) return;
+    if (!description.trim() || !check || check.foundCount === 0) return;
     setLoading(true);
     setResult(null);
     try {
@@ -78,12 +93,31 @@ export default function OpenTakalotView() {
             placeholder={'14945702\n14946602\n17780403\n…'}
             className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none text-right"
           />
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-full">
-              <CheckCircle2 className="w-3.5 h-3.5" /> זוהו {parsed.length} אוטובוסים
-            </span>
-            <span className="text-xs text-slate-400">כפולים יוסרו אוטומטית · אוטובוס שלא בצי יידלג</span>
+          <div className="flex items-center gap-2 flex-wrap min-h-[28px]">
+            {checking && <span className="text-xs font-bold text-slate-400">בודק מול צי הרכב…</span>}
+            {!checking && check && (
+              <>
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-full">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> {check.foundCount} נמצאו בצי
+                </span>
+                {check.notFound?.length > 0 && (
+                  <span className="text-xs font-bold text-rose-800 bg-rose-50 px-3 py-1.5 rounded-full">{check.notFound.length} לא נמצאו בצי</span>
+                )}
+                {check.invalid?.length > 0 && (
+                  <span className="text-xs font-bold text-rose-800 bg-rose-50 px-3 py-1.5 rounded-full">{check.invalid.length} לא תקינים</span>
+                )}
+                {check.duplicatesRemoved > 0 && (
+                  <span className="text-xs font-bold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-full">{check.duplicatesRemoved} כפולים</span>
+                )}
+              </>
+            )}
+            {!checking && !check && <span className="text-xs text-slate-400">הדבק מספרים — המערכת תבדוק מול צי הרכב</span>}
           </div>
+          {!checking && check && (check.notFound?.length > 0 || check.invalid?.length > 0) && (
+            <div className="text-xs text-slate-500" dir="ltr">
+              לא בצי / לא תקין: {[...(check.notFound || []), ...(check.invalid || [])].join(', ')}
+            </div>
+          )}
         </div>
 
         {/* settings */}
@@ -115,9 +149,9 @@ export default function OpenTakalotView() {
             </div>
           </div>
 
-          <button onClick={submit} disabled={loading || !description.trim() || parsed.length === 0}
+          <button onClick={submit} disabled={loading || checking || !description.trim() || !check || check.foundCount === 0}
             className="w-full py-3.5 bg-gradient-to-l from-emerald-600 to-teal-600 text-white font-black rounded-xl flex items-center justify-center gap-2 shadow-md disabled:opacity-50">
-            <Plus className="w-5 h-5" /> {loading ? 'פותח…' : `פתח ${parsed.length} תקלות`}
+            <Plus className="w-5 h-5" /> {loading ? 'פותח…' : `פתח ${check?.foundCount || 0} תקלות`}
           </button>
         </div>
       </div>
