@@ -16,7 +16,9 @@ import TakalotHistoryView from './views/technician/TakalotHistoryView';
 import OpenTakalotView from './views/admin/OpenTakalotView';
 import ErrorBoundary from './components/ErrorBoundary';
 import InstallPwaBanner from './components/InstallPwaBanner';
+import PushPrompt from './components/PushPrompt';
 import MustChangePasswordModal from './components/MustChangePasswordModal';
+import { refreshPushIfGranted } from './utils/push';
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -34,6 +36,8 @@ export default function App() {
       } else {
         setCurrentView('new-treatment');
       }
+      // Keep this device's push subscription fresh if already granted.
+      refreshPushIfGranted();
     }
   }, [user]);
 
@@ -72,6 +76,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-100 via-slate-50 to-white flex flex-col pb-[64px] lg:pb-0">
       <InstallPwaBanner />
+      <PushPrompt />
       {user?.mustChangePin && <MustChangePasswordModal />}
       <Navbar currentView={viewToRender} setCurrentView={(v) => { setActiveReportId(null); setFleetInitialFilter(''); setCurrentView(v); }} />
 

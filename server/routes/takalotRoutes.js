@@ -3,6 +3,7 @@ import { db, logAudit } from '../db.js';
 import { requireAuth, requireAdmin } from '../auth.js';
 import { validateBusNumber } from '../validators.js';
 import { safeError } from '../utils/logger.js';
+import { sendToRole } from '../services/pushService.js';
 
 const router = express.Router();
 
@@ -94,6 +95,16 @@ router.post('/bulk', requireAdmin, (req, res) => {
       null,
       `נפתחו ${createdIds.length} תקלות (${sev}${product ? `, ${product}` : ''}) ע"י ${req.user.fullName}. דולגו: ${duplicates} כפולים, ${notFound.length} לא נמצאו, ${invalid.length} לא תקינים.`
     );
+
+    // Notify technicians that new faults are waiting (fire-and-forget).
+    if (createdIds.length > 0) {
+      const isUrgent = sev === 'דחוף';
+      const title = isUrgent ? '🔴 תקלה דחופה חדשה' : '🔧 תקלות יזומות חדשות';
+      const body = createdIds.length === 1
+        ? `אוטובוס ${toOpen[0].busNumber} · ${desc.slice(0, 80)}`
+        : `${createdIds.length} תקלות חדשות נפתחו${product ? ` · ${product}` : ''}`;
+      sendToRole('technician', { title, body, url: '/', tag: 'takalot-new', urgent: isUrgent });
+    }
 
     res.status(201).json({
       success: true,
