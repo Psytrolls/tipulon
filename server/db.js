@@ -175,6 +175,7 @@ export function initDatabase() {
       technician_id INTEGER,
       scheduled_at DATETIME,
       scheduled_location TEXT,
+      scheduled_window_minutes INTEGER,
       report_id INTEGER,
       is_edi_closed INTEGER DEFAULT 0,
       edi_closed_at DATETIME,
@@ -203,6 +204,8 @@ export function initDatabase() {
   try { db.exec("ALTER TABLE reports ADD COLUMN resolution_notes TEXT"); } catch (e) {}
   try { db.exec("ALTER TABLE reports ADD COLUMN resolved_at DATETIME"); } catch (e) {}
   try { db.exec("ALTER TABLE reports ADD COLUMN resolved_by TEXT"); } catch (e) {}
+
+  try { db.exec("ALTER TABLE takalot ADD COLUMN scheduled_window_minutes INTEGER"); } catch (e) {}
 
   // Explicit mapping for sample short number from Dan spec
   try { db.exec("UPDATE buses SET short_number = '1687' WHERE bus_number = '14945702'"); } catch (e) {}

@@ -56,6 +56,7 @@ export default function TakalotView({ onStartTreatment }) {
   const [scheduling, setScheduling] = useState(null);
   const [schedAt, setSchedAt] = useState('');
   const [schedLoc, setSchedLoc] = useState('');
+  const [schedMinutes, setSchedMinutes] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [dispatch, setDispatch] = useState(null);
   const [dispatchLoading, setDispatchLoading] = useState(false);
@@ -87,6 +88,7 @@ export default function TakalotView({ onStartTreatment }) {
     const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     setSchedAt(t.scheduled_at ? new Date(t.scheduled_at).toISOString().slice(0, 16) : local);
     setSchedLoc(t.scheduled_location || '');
+    setSchedMinutes(t.scheduled_window_minutes ?? null);
     // Load the bus's live work schedule (סידור עבודה) so the technician can pick a real window.
     setDispatch(null);
     setDispatchLoading(true);
@@ -100,6 +102,7 @@ export default function TakalotView({ onStartTreatment }) {
   const pickSlot = (w, idx) => {
     setSelectedSlot(idx);
     setSchedAt(slotToLocalInput(w.startTime));
+    setSchedMinutes(w.minutes ?? null);
     if (w.location) setSchedLoc(w.location);
   };
 
@@ -112,7 +115,8 @@ export default function TakalotView({ onStartTreatment }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           scheduledAt: new Date(schedAt).toISOString(),
-          scheduledLocation: schedLoc.trim() || null
+          scheduledLocation: schedLoc.trim() || null,
+          windowMinutes: schedMinutes
         })
       });
       if (res.ok) {
@@ -225,9 +229,11 @@ export default function TakalotView({ onStartTreatment }) {
               </div>
 
               {t.status === 'מתוזמנת' && (
-                <div className="mt-3 bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 flex items-center gap-2 text-sm font-bold text-blue-900">
-                  <Clock className="w-4 h-4 text-blue-600" />
-                  {formatWhen(t.scheduled_at)}
+                <div className="mt-3 bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 flex items-center flex-wrap gap-x-2 gap-y-1 text-sm font-bold text-blue-900">
+                  <span className="flex items-center gap-2"><Clock className="w-4 h-4 text-blue-600" />{formatWhen(t.scheduled_at)}</span>
+                  {t.scheduled_window_minutes != null && (
+                    <span className="text-xs font-black text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">הפסקה · {t.scheduled_window_minutes} דק׳</span>
+                  )}
                 </div>
               )}
 
@@ -331,7 +337,7 @@ export default function TakalotView({ onStartTreatment }) {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">או בחר זמן ידני</label>
-                <input type="datetime-local" value={schedAt} onChange={(e) => { setSchedAt(e.target.value); setSelectedSlot(null); }} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+                <input type="datetime-local" value={schedAt} onChange={(e) => { setSchedAt(e.target.value); setSelectedSlot(null); setSchedMinutes(null); }} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">מיקום (לא חובה)</label>
