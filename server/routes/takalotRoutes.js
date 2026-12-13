@@ -134,21 +134,26 @@ router.get('/', requireAuth, (req, res) => {
     const isAdmin = req.user.role === 'admin';
     const statusFilter = req.query.status;
 
+    const meId = req.user.id;
     const where = [];
-    const params = [];
+    const whereParams = [];
 
     if (!isAdmin) {
-      // Technician: unassigned open faults, or any fault assigned to them.
-      where.push("(t.status = 'פתוחה' OR t.technician_id = ?)");
-      params.push(req.user.id);
+      // Technician board: faults still in the shared pool (unclaimed), plus any
+      // fault the technician has taken ("אני על זה"). Once another technician
+      // takes a fault, it leaves this technician's board.
+      where.push('(t.technician_id IS NULL OR t.technician_id = ?)');
+      whereParams.push(meId);
     }
 
     if (statusFilter && VALID_STATUS.includes(statusFilter)) {
       where.push('t.status = ?');
-      params.push(statusFilter);
+      whereParams.push(statusFilter);
     }
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    // is_mine is used in SELECT (first ?), then the WHERE params, in SQL order.
+    const params = [meId, ...whereParams];
 
     // needs_preventive = 1 when the bus is NOT currently covered by a valid
     // preventive treatment (status valid AND next_treatment_date in the future).
@@ -156,6 +161,7 @@ router.get('/', requireAuth, (req, res) => {
     // טיפול מונע flow for a bus we can't resolve.
     const rows = db.prepare(`
       SELECT t.*,
+        (CASE WHEN t.technician_id = ? THEN 1 ELSE 0 END) AS is_mine,
         CASE
           WHEN b.bus_number IS NULL THEN 0
           WHEN b.status IN ('הטיפול הושלם','טיפול בתוקף')
@@ -293,6 +299,78 @@ router.patch('/:id/status', requireAuth, (req, res) => {
   } catch (err) {
     safeError('Update takala status error:', err);
     res.status(500).json({ error: 'שגיאה בעדכון סטטוס התקלה' });
+  }
+});
+
+// PATCH /api/takalot/:id/claim - Technician takes a fault ("אני על זה").
+// Moves it from the shared board into their personal list; keeps status.
+router.patch('/:id/claim', requireAuth, (req, res) => {
+  try {
+    const takala = loadTakalaForUser(req, res);
+    if (!takala) return;
+
+    if (takala.status === 'בוצעה' || takala.status === 'בוטלה') {
+      return res.status(400).json({ error: 'לא ניתן לקחת תקלה שכבר טופלה או בוטלה' });
+    }
+    if (takala.technician_id && takala.technician_id !== req.user.id) {
+      return res.status(409).json({ error: 'התקלה כבר נלקחה ע"י טכנאי אחר' });
+    }
+
+    db.prepare(`
+      UPDATE takalot SET technician_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+    `).run(req.user.id, takala.id);
+
+    logAudit(
+      req.user.id,
+      req.user.fullName,
+      'לקיחת תקלה יזומה',
+      'תקלה יזומה',
+      takala.id,
+      `תקלה #${takala.id} (אוטובוס ${takala.bus_number}) נלקחה ע"י ${req.user.fullName}`
+    );
+
+    res.json({ success: true, id: takala.id, technicianId: req.user.id });
+  } catch (err) {
+    safeError('Claim takala error:', err);
+    res.status(500).json({ error: 'שגיאה בלקיחת התקלה' });
+  }
+});
+
+// PATCH /api/takalot/:id/release - Return a taken fault to the shared board.
+// Clears the owner and any schedule, and resets status to open.
+router.patch('/:id/release', requireAuth, (req, res) => {
+  try {
+    const takala = loadTakalaForUser(req, res);
+    if (!takala) return;
+
+    const isAdmin = req.user.role === 'admin';
+    if (!isAdmin && takala.technician_id !== req.user.id) {
+      return res.status(403).json({ error: 'אפשר להחזיר רק תקלה שלקחת' });
+    }
+    if (takala.status === 'בוצעה' || takala.status === 'בוטלה') {
+      return res.status(400).json({ error: 'לא ניתן להחזיר תקלה שכבר טופלה או בוטלה' });
+    }
+
+    db.prepare(`
+      UPDATE takalot
+      SET technician_id = NULL, scheduled_at = NULL, scheduled_location = NULL,
+          scheduled_window_minutes = NULL, status = 'פתוחה', updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(takala.id);
+
+    logAudit(
+      req.user.id,
+      req.user.fullName,
+      'החזרת תקלה יזומה לכלל',
+      'תקלה יזומה',
+      takala.id,
+      `תקלה #${takala.id} (אוטובוס ${takala.bus_number}) הוחזרה לרשימה הכללית ע"י ${req.user.fullName}`
+    );
+
+    res.json({ success: true, id: takala.id });
+  } catch (err) {
+    safeError('Release takala error:', err);
+    res.status(500).json({ error: 'שגיאה בהחזרת התקלה' });
   }
 });
 
