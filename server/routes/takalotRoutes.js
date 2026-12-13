@@ -65,18 +65,20 @@ router.post('/bulk', requireAdmin, (req, res) => {
       VALUES (?, ?, ?, ?, ?, 'פתוחה', ?, ?)
     `);
 
-    const insertMany = db.transaction((rows) => {
-      const ids = [];
-      for (const row of rows) {
+    const createdIds = [];
+    db.exec('BEGIN');
+    try {
+      for (const row of toOpen) {
         const info = insertStmt.run(
           row.busNumber, row.operator, product, desc, sev, req.user.id, req.user.fullName
         );
-        ids.push(Number(info.lastInsertRowid));
+        createdIds.push(Number(info.lastInsertRowid));
       }
-      return ids;
-    });
-
-    const createdIds = insertMany(toOpen);
+      db.exec('COMMIT');
+    } catch (txErr) {
+      db.exec('ROLLBACK');
+      throw txErr;
+    }
 
     logAudit(
       req.user.id,
