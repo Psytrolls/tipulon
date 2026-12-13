@@ -340,7 +340,7 @@ export default function TakalotView({ onStartTreatment }) {
                     <Hand className="w-4 h-4" /> אני על זה
                   </button>
                 )}
-                {t.status === 'פתוחה' && t.is_mine && (
+                {t.status === 'פתוחה' && t.is_mine === 1 && (
                   <>
                     <button onClick={() => openSchedule(t)} className="flex-1 py-2.5 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm">
                       <Calendar className="w-4 h-4" /> קבע זמן
@@ -378,7 +378,7 @@ export default function TakalotView({ onStartTreatment }) {
               </div>
 
               {/* Return a taken fault back to the shared board. */}
-              {t.is_mine && t.status !== 'בוצעה' && t.status !== 'בוטלה' && (
+              {t.is_mine === 1 && t.status !== 'בוצעה' && t.status !== 'בוטלה' && (
                 <button
                   onClick={() => releaseTakala(t)}
                   disabled={actionLoading}
@@ -390,7 +390,7 @@ export default function TakalotView({ onStartTreatment }) {
 
               {/* The bus is also due for a preventive treatment → shortcut into the
                   טיפול מונע flow, which creates its own separate record. */}
-              {t.needs_preventive && t.status !== 'בוצעה' && onStartTreatment && (
+              {t.needs_preventive === 1 && t.status !== 'בוצעה' && onStartTreatment && (
                 <button
                   onClick={() => onStartTreatment(t.bus_number)}
                   className="mt-2 w-full py-2.5 bg-indigo-50 border border-indigo-200 text-indigo-800 text-sm font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-indigo-100 transition-colors"
