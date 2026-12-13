@@ -180,7 +180,7 @@ export default function Navbar({ currentView, setCurrentView }) {
                   {isOpen && (
                     <>
                       <button className="fixed inset-0 z-40 cursor-default" onClick={() => setOpenGroup(null)} aria-hidden="true" tabIndex={-1}></button>
-                      <div className="absolute top-full right-0 mt-1.5 w-56 bg-slate-900/98 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl shadow-black/40 py-1.5 z-50">
+                      <div className="absolute top-full right-0 mt-1.5 w-56 bg-slate-800 border border-white/10 rounded-xl shadow-2xl shadow-black/40 py-1.5 z-50">
                         {entry.items.map((i) => {
                           const ItemIcon = i.icon;
                           const active = currentView === i.id;
@@ -189,7 +189,7 @@ export default function Navbar({ currentView, setCurrentView }) {
                               key={i.id}
                               onClick={() => handleNav(i.id)}
                               className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-semibold text-right transition-colors ${
-                                active ? 'text-emerald-300 bg-emerald-500/10' : 'text-slate-200 hover:bg-white/5'
+                                active ? 'text-emerald-300 bg-emerald-500/15' : 'text-slate-100 hover:bg-white/10'
                               }`}
                             >
                               <ItemIcon className="w-4 h-4 flex-shrink-0" />
