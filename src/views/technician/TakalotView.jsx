@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList } from 'lucide-react';
+import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw } from 'lucide-react';
 
 const TABS = [
   { id: 'פתוחה', label: 'לטיפול' },
@@ -190,6 +190,42 @@ export default function TakalotView({ onStartTreatment }) {
     }
   };
 
+  // "אני על זה" — technician takes a fault from the shared board.
+  const claimTakala = async (t) => {
+    setActionLoading(true);
+    try {
+      const res = await fetch(`/api/takalot/${t.id}/claim`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        if (d.error) alert(d.error);
+      }
+      load();
+    } catch (err) {
+      console.error('Claim takala error:', err);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Return a taken fault to the shared board (clears time + owner).
+  const releaseTakala = async (t) => {
+    setActionLoading(true);
+    try {
+      const res = await fetch(`/api/takalot/${t.id}/release`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if (res.ok) load();
+    } catch (err) {
+      console.error('Release takala error:', err);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const toggleEdi = async (t, closed) => {
     setActionLoading(true);
     try {
@@ -271,6 +307,17 @@ export default function TakalotView({ onStartTreatment }) {
                 <span>נפתח: {formatWhen(t.created_at)}</span>
                 {t.completed_at && <span>· בוצע: {formatWhen(t.completed_at)}</span>}
               </div>
+              {t.status !== 'בוצעה' && t.status !== 'בוטלה' && (
+                t.is_mine ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full mt-1.5">
+                    <Hand className="w-3 h-3" /> שלי
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-black text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full mt-1.5">
+                    זמין לכולם
+                  </span>
+                )
+              )}
               {t.resolution && (
                 <div className="mt-2 text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
                   <span className="font-bold text-slate-500">בוצע: </span>{t.resolution}
@@ -288,10 +335,20 @@ export default function TakalotView({ onStartTreatment }) {
 
               {/* actions */}
               <div className="mt-3 flex items-center gap-2">
-                {t.status === 'פתוחה' && (
-                  <button onClick={() => openSchedule(t)} className="flex-1 py-2.5 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm">
-                    <Calendar className="w-4 h-4" /> קבע זמן לפי סידור עבודה
+                {t.status === 'פתוחה' && !t.is_mine && (
+                  <button onClick={() => claimTakala(t)} disabled={actionLoading} className="flex-1 py-2.5 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm disabled:opacity-50">
+                    <Hand className="w-4 h-4" /> אני על זה
                   </button>
+                )}
+                {t.status === 'פתוחה' && t.is_mine && (
+                  <>
+                    <button onClick={() => openSchedule(t)} className="flex-1 py-2.5 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm">
+                      <Calendar className="w-4 h-4" /> קבע זמן
+                    </button>
+                    <button onClick={() => openComplete(t)} disabled={actionLoading} className="py-2.5 px-3 border border-emerald-200 text-emerald-700 text-sm font-bold rounded-xl hover:bg-emerald-50 disabled:opacity-50" title="סמן כבוצע">
+                      <Check className="w-4 h-4" />
+                    </button>
+                  </>
                 )}
                 {t.status === 'מתוזמנת' && (
                   <>
@@ -319,6 +376,17 @@ export default function TakalotView({ onStartTreatment }) {
                   </div>
                 )}
               </div>
+
+              {/* Return a taken fault back to the shared board. */}
+              {t.is_mine && t.status !== 'בוצעה' && t.status !== 'בוטלה' && (
+                <button
+                  onClick={() => releaseTakala(t)}
+                  disabled={actionLoading}
+                  className="mt-2 w-full py-2 text-slate-500 hover:text-slate-700 hover:bg-slate-50 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 border border-slate-200 disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> החזר לרשימה הכללית
+                </button>
+              )}
 
               {/* The bus is also due for a preventive treatment → shortcut into the
                   טיפול מונע flow, which creates its own separate record. */}

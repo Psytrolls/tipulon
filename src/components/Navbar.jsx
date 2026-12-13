@@ -28,11 +28,15 @@ export default function Navbar({ currentView, setCurrentView }) {
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
-    fetch(`/api/takalot?status=${encodeURIComponent('פתוחה')}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (!cancelled && d) setOpenCount((d.takalot || []).length); })
-      .catch(() => {});
-    return () => { cancelled = true; };
+    const refresh = () => {
+      fetch(`/api/takalot?status=${encodeURIComponent('פתוחה')}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (!cancelled && d) setOpenCount((d.takalot || []).length); })
+        .catch(() => {});
+    };
+    refresh();
+    const id = setInterval(refresh, 60000); // keep the badge live without navigation
+    return () => { cancelled = true; clearInterval(id); };
   }, [user, currentView]);
 
   if (!user) return null;
