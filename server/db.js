@@ -161,6 +161,29 @@ export function initDatabase() {
       reason TEXT,
       PRIMARY KEY (target_type, target_value)
     );
+
+    CREATE TABLE IF NOT EXISTS takalot (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      bus_number TEXT NOT NULL,
+      operator TEXT DEFAULT 'דן באר שבע',
+      product_name TEXT,
+      description TEXT NOT NULL,
+      severity TEXT NOT NULL DEFAULT 'רגיל' CHECK(severity IN ('רגיל', 'דחוף')),
+      status TEXT NOT NULL DEFAULT 'פתוחה' CHECK(status IN ('פתוחה', 'מתוזמנת', 'בוצעה', 'בוטלה')),
+      opened_by INTEGER,
+      opened_by_name TEXT,
+      technician_id INTEGER,
+      scheduled_at DATETIME,
+      scheduled_location TEXT,
+      report_id INTEGER,
+      is_edi_closed INTEGER DEFAULT 0,
+      edi_closed_at DATETIME,
+      completed_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (technician_id) REFERENCES users(id),
+      FOREIGN KEY (opened_by) REFERENCES users(id)
+    );
   `);
 
   // Safe migrations and cleanups for existing DB

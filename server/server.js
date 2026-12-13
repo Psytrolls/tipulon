@@ -17,6 +17,7 @@ import treatmentRoutes from './routes/treatmentRoutes.js';
 import productRoutes from './routes/productRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import takalotRoutes from './routes/takalotRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -60,6 +61,7 @@ app.use('/api/treatments', treatmentRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/takalot', takalotRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
