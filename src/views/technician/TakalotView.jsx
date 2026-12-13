@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Play, Wrench } from 'lucide-react';
+import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation } from 'lucide-react';
 
 const TABS = [
   { id: 'פתוחה', label: 'לטיפול' },
@@ -63,6 +63,7 @@ export default function TakalotView({ onStartTreatment }) {
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [completing, setCompleting] = useState(null);
   const [resolutionText, setResolutionText] = useState('');
+  const [copiedId, setCopiedId] = useState(null);
 
   const load = async () => {
     try {
@@ -152,6 +153,40 @@ export default function TakalotView({ onStartTreatment }) {
       console.error('Complete takala error:', err);
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  // Build a ready-to-paste text block for closing the fault in the EDI app.
+  const buildEdiText = (t) => {
+    const lines = [
+      `אוטובוס: ${t.bus_number}`,
+      t.operator ? `מפעיל: ${t.operator}` : null,
+      `תקלה: ${t.product_name ? t.product_name + ' · ' : ''}${t.description || ''}`.trim(),
+      t.resolution ? `בוצע: ${t.resolution}` : null,
+      t.completed_at ? `תאריך ביצוע: ${formatWhen(t.completed_at)}` : null
+    ].filter(Boolean);
+    return lines.join('\n');
+  };
+
+  const copyEdi = async (t) => {
+    const text = buildEdiText(t);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedId(t.id);
+      setTimeout(() => setCopiedId((c) => (c === t.id ? null : c)), 1800);
+    } catch (err) {
+      console.error('Copy EDI text error:', err);
     }
   };
 
@@ -261,25 +296,27 @@ export default function TakalotView({ onStartTreatment }) {
                 {t.status === 'מתוזמנת' && (
                   <>
                     <button onClick={() => openSchedule(t)} className="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold rounded-xl">שנה זמן</button>
-                    <button onClick={() => onStartTreatment && onStartTreatment(t.bus_number)} className="flex-1 py-2.5 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm">
-                      <Play className="w-4 h-4" /> התחל טיפול
-                    </button>
-                    <button onClick={() => openComplete(t)} disabled={actionLoading} className="py-2.5 px-3 border border-emerald-200 text-emerald-700 text-sm font-bold rounded-xl hover:bg-emerald-50 disabled:opacity-50" title="סמן כבוצע">
-                      <Check className="w-4 h-4" />
+                    <button onClick={() => openComplete(t)} disabled={actionLoading} className="flex-1 py-2.5 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm disabled:opacity-50">
+                      <Check className="w-4 h-4" /> סמן כבוצע
                     </button>
                   </>
                 )}
                 {t.status === 'בוצעה' && (
-                  t.is_edi_closed ? (
-                    <div className="flex items-center gap-1.5 text-sm font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
-                      <Check className="w-4 h-4" /> נסגר באדי
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 w-full bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                      <span className="text-sm font-bold text-amber-800 flex-1">לא נסגר באדי</span>
-                      <button onClick={() => toggleEdi(t, true)} disabled={actionLoading} className="py-2 px-3 bg-slate-900 text-white text-xs font-bold rounded-lg disabled:opacity-50">סגור באדי</button>
-                    </div>
-                  )
+                  <div className="w-full space-y-2">
+                    {t.is_edi_closed ? (
+                      <div className="flex items-center gap-1.5 text-sm font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                        <Check className="w-4 h-4" /> נסגר באדי
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 w-full bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                        <span className="text-sm font-bold text-amber-800 flex-1">לא נסגר באדי</span>
+                        <button onClick={() => toggleEdi(t, true)} disabled={actionLoading} className="py-2 px-3 bg-slate-900 text-white text-xs font-bold rounded-lg disabled:opacity-50">סגור באדי</button>
+                      </div>
+                    )}
+                    <button onClick={() => copyEdi(t)} className={`w-full py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 border transition-colors ${copiedId === t.id ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
+                      {copiedId === t.id ? <><ClipboardCheck className="w-4 h-4" /> הועתק!</> : <><Copy className="w-4 h-4" /> העתק טקסט לאדי</>}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -318,6 +355,29 @@ export default function TakalotView({ onStartTreatment }) {
             <p className="text-xs text-slate-500 mb-3">לחץ על הפסקה בסידור העבודה כדי לקבוע את הזמן.</p>
 
             <div className="flex-1 overflow-y-auto space-y-3 -mx-1 px-1">
+              {!dispatchLoading && dispatch && (dispatch.hasGps || dispatch.targetStation || dispatch.location) && (
+                <div className="bg-gradient-to-l from-slate-900 to-slate-800 text-white rounded-xl p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-black text-emerald-300">
+                      <Navigation className="w-3.5 h-3.5" /> {dispatch.hasGps ? 'מיקום חי לפי GPS' : 'מיקום אחרון ידוע'}
+                    </div>
+                    {dispatch.gpsTime && <span className="text-[10px] text-slate-400" dir="ltr">{dispatch.gpsTime}</span>}
+                  </div>
+                  <div className="text-sm font-black mt-1">{dispatch.targetStation || dispatch.location || '—'}</div>
+                  {(dispatch.statusLabel || dispatch.speed != null) && (
+                    <div className="text-[11px] text-slate-300 mt-0.5">
+                      {dispatch.statusLabel}{dispatch.speed != null ? ` · ${dispatch.speed} קמ"ש` : ''}
+                    </div>
+                  )}
+                  {(dispatch.mapsUrl || dispatch.wazeUrl) && (
+                    <div className="flex items-center gap-2 mt-2">
+                      {dispatch.mapsUrl && <a href={dispatch.mapsUrl} target="_blank" rel="noopener noreferrer" className="flex-1 text-center py-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-bold">🗺️ מפות</a>}
+                      {dispatch.wazeUrl && <a href={dispatch.wazeUrl} target="_blank" rel="noopener noreferrer" className="flex-1 text-center py-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-bold">Waze</a>}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
                 <div className="flex items-center gap-1.5 text-xs font-black text-slate-600 mb-2">
                   <Clock className="w-3.5 h-3.5 text-emerald-600" /> סידור עבודה מלא
