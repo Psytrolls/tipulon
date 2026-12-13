@@ -139,26 +139,40 @@ router.get('/', requireAuth, (req, res) => {
 
     if (!isAdmin) {
       // Technician: unassigned open faults, or any fault assigned to them.
-      where.push("(status = 'פתוחה' OR technician_id = ?)");
+      where.push("(t.status = 'פתוחה' OR t.technician_id = ?)");
       params.push(req.user.id);
     }
 
     if (statusFilter && VALID_STATUS.includes(statusFilter)) {
-      where.push('status = ?');
+      where.push('t.status = ?');
       params.push(statusFilter);
     }
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
+    // needs_preventive = 1 when the bus is NOT currently covered by a valid
+    // preventive treatment (status valid AND next_treatment_date in the future).
+    // Unknown bus (not in fleet) → 0, so we never push the technician into a
+    // טיפול מונע flow for a bus we can't resolve.
     const rows = db.prepare(`
-      SELECT * FROM takalot
+      SELECT t.*,
+        CASE
+          WHEN b.bus_number IS NULL THEN 0
+          WHEN b.status IN ('הטיפול הושלם','טיפול בתוקף')
+               AND b.next_treatment_date IS NOT NULL
+               AND datetime(b.next_treatment_date) > datetime('now')
+            THEN 0
+          ELSE 1
+        END AS needs_preventive
+      FROM takalot t
+      LEFT JOIN buses b ON b.bus_number = t.bus_number
       ${whereSql}
       ORDER BY
-        CASE status WHEN 'בוצעה' THEN 1 WHEN 'בוטלה' THEN 2 ELSE 0 END,
-        CASE severity WHEN 'דחוף' THEN 0 ELSE 1 END,
-        scheduled_at IS NULL,
-        scheduled_at ASC,
-        created_at DESC
+        CASE t.status WHEN 'בוצעה' THEN 1 WHEN 'בוטלה' THEN 2 ELSE 0 END,
+        CASE t.severity WHEN 'דחוף' THEN 0 ELSE 1 END,
+        t.scheduled_at IS NULL,
+        t.scheduled_at ASC,
+        t.created_at DESC
     `).all(...params);
 
     res.json({ takalot: rows });
