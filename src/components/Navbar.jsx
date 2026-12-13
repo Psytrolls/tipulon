@@ -15,13 +15,15 @@ import {
   MapPin,
   BookOpen,
   Wrench,
-  PlusCircle
+  PlusCircle,
+  ChevronDown
 } from 'lucide-react';
 
 export default function Navbar({ currentView, setCurrentView }) {
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openCount, setOpenCount] = useState(0);
+  const [openGroup, setOpenGroup] = useState(null);
 
   // Count of open (unhandled) proactive faults → surfaced as a badge so the
   // technician can see at a glance that there are faults waiting.
@@ -81,10 +83,51 @@ export default function Navbar({ currentView, setCurrentView }) {
         { id: 'takalot-history', label: 'היסטוריה', icon: History },
       ];
 
+  // Desktop menu: admin links are grouped into dropdown categories so the top
+  // bar stays compact instead of overflowing. Technician keeps a flat row.
+  const desktopMenu = isAdmin
+    ? [
+        { type: 'link', id: 'dashboard', label: 'לוח בקרה', icon: LayoutDashboard },
+        { type: 'link', id: 'fleet', label: 'צי אוטובוסים', icon: Bus },
+        {
+          type: 'group', id: 'g-takalot', label: 'תקלות', icon: Wrench,
+          items: [
+            { id: 'takalot', label: 'תקלות יזומות', icon: Wrench },
+            { id: 'open-takalot', label: 'פתיחת תקלות', icon: PlusCircle },
+            { id: 'takalot-history', label: 'היסטוריית תקלות', icon: History },
+          ],
+        },
+        {
+          type: 'group', id: 'g-tipul', label: 'טיפולים', icon: FileText,
+          items: [
+            { id: 'depot-map', label: 'מפת חניונים 🗺️', icon: MapPin },
+            { id: 'follow-up', label: 'תור המשך טיפול', icon: AlertTriangle },
+            { id: 'reports', label: 'דוחות והיסטוריה', icon: FileText },
+          ],
+        },
+        {
+          type: 'group', id: 'g-admin', label: 'ניהול', icon: Users,
+          items: [
+            { id: 'products', label: 'ניהול מוצרים', icon: Package },
+            { id: 'users', label: 'ניהול משתמשים', icon: Users },
+            { id: 'audit-logs', label: 'יומן פעולות', icon: History },
+          ],
+        },
+      ]
+    : techLinks.map((l) => ({ type: 'link', ...l }));
+
   const handleNav = (id) => {
     setCurrentView(id);
     setMobileMenuOpen(false);
+    setOpenGroup(null);
   };
+
+  const linkClass = (active) =>
+    `flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
+      active
+        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+        : 'text-slate-300 hover:text-white hover:bg-white/5'
+    }`;
 
   return (
     <>
@@ -109,23 +152,55 @@ export default function Navbar({ currentView, setCurrentView }) {
           </div>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-1">
-            {links.map((link) => {
-              const Icon = link.icon;
-              const active = currentView === link.id;
+          <nav className="hidden lg:flex items-center gap-1 min-w-0">
+            {desktopMenu.map((entry) => {
+              const Icon = entry.icon;
+              if (entry.type === 'link') {
+                return (
+                  <button key={entry.id} onClick={() => handleNav(entry.id)} className={linkClass(currentView === entry.id)}>
+                    <Icon className="w-4 h-4" />
+                    <span>{entry.label}</span>
+                  </button>
+                );
+              }
+              // group dropdown
+              const groupActive = entry.items.some((i) => i.id === currentView);
+              const isOpen = openGroup === entry.id;
               return (
-                <button
-                  key={link.id}
-                  onClick={() => handleNav(link.id)}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
-                    active
-                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
-                      : 'text-slate-300 hover:text-white hover:bg-white/5'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{link.label}</span>
-                </button>
+                <div key={entry.id} className="relative">
+                  <button
+                    onClick={() => setOpenGroup(isOpen ? null : entry.id)}
+                    className={linkClass(groupActive)}
+                    aria-expanded={isOpen}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{entry.label}</span>
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {isOpen && (
+                    <>
+                      <button className="fixed inset-0 z-40 cursor-default" onClick={() => setOpenGroup(null)} aria-hidden="true" tabIndex={-1}></button>
+                      <div className="absolute top-full right-0 mt-1.5 w-56 bg-slate-900/98 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl shadow-black/40 py-1.5 z-50">
+                        {entry.items.map((i) => {
+                          const ItemIcon = i.icon;
+                          const active = currentView === i.id;
+                          return (
+                            <button
+                              key={i.id}
+                              onClick={() => handleNav(i.id)}
+                              className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-semibold text-right transition-colors ${
+                                active ? 'text-emerald-300 bg-emerald-500/10' : 'text-slate-200 hover:bg-white/5'
+                              }`}
+                            >
+                              <ItemIcon className="w-4 h-4 flex-shrink-0" />
+                              <span>{i.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
               );
             })}
           </nav>
