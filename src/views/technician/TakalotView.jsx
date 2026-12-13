@@ -23,6 +23,44 @@ function formatWhen(iso) {
   }
 }
 
+const MIN_WINDOW = 15; // minimum free window (minutes) needed for a treatment
+
+function toMins(hhmm) {
+  if (!hhmm || !hhmm.includes(':')) return null;
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+// Convert an "HH:MM" (today) into a datetime-local input value in local time.
+function slotToLocalInput(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+// Build the list of idle windows (הפסקות) between consecutive scheduled trips.
+function computeWindows(schedule) {
+  if (!Array.isArray(schedule)) return [];
+  const windows = [];
+  for (let i = 0; i < schedule.length - 1; i++) {
+    const end = toMins(schedule[i].endTime);
+    const nextStart = toMins(schedule[i + 1].startTime);
+    if (end == null || nextStart == null) continue;
+    const minutes = nextStart - end;
+    if (minutes <= 0) continue;
+    windows.push({
+      startTime: schedule[i].endTime,
+      endTime: schedule[i + 1].startTime,
+      minutes,
+      enough: minutes >= MIN_WINDOW,
+      afterTrip: schedule[i].description || '',
+      location: schedule[i + 1].accName || schedule[i].accName || ''
+    });
+  }
+  return windows;
+}
+
 export default function TakalotView({ onStartTreatment }) {
   const [takalot, setTakalot] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,6 +69,9 @@ export default function TakalotView({ onStartTreatment }) {
   const [schedAt, setSchedAt] = useState('');
   const [schedLoc, setSchedLoc] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
+  const [dispatch, setDispatch] = useState(null);
+  const [dispatchLoading, setDispatchLoading] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState(null);
 
   const load = async () => {
     try {
@@ -51,12 +92,27 @@ export default function TakalotView({ onStartTreatment }) {
 
   const openSchedule = (t) => {
     setScheduling(t);
+    setSelectedSlot(null);
     // default: now + 1h, suitable for datetime-local
     const d = new Date(Date.now() + 60 * 60 * 1000);
     d.setSeconds(0, 0);
     const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     setSchedAt(t.scheduled_at ? new Date(t.scheduled_at).toISOString().slice(0, 16) : local);
     setSchedLoc(t.scheduled_location || '');
+    // Load the bus's live work schedule (סידור עבודה) so the technician can pick a real window.
+    setDispatch(null);
+    setDispatchLoading(true);
+    fetch(`/api/buses/${encodeURIComponent(t.bus_number)}/live-dispatch?operator=${encodeURIComponent(t.operator || '')}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => setDispatch(data))
+      .catch(err => console.error('dispatch load error:', err))
+      .finally(() => setDispatchLoading(false));
+  };
+
+  const pickSlot = (w, idx) => {
+    setSelectedSlot(idx);
+    setSchedAt(slotToLocalInput(w.startTime));
+    if (w.location) setSchedLoc(w.location);
   };
 
   const submitSchedule = async () => {
@@ -226,20 +282,76 @@ export default function TakalotView({ onStartTreatment }) {
       {/* schedule modal */}
       {scheduling && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-slate-200 space-y-4">
-            <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+          <div className="bg-white rounded-2xl p-5 max-w-md w-full shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col">
+            <h3 className="text-lg font-black text-slate-900 flex items-center gap-2 mb-1">
               <Calendar className="w-5 h-5 text-emerald-600" /> תזמון תקלה · <span dir="ltr">{scheduling.bus_number}</span>
             </h3>
-            <p className="text-xs text-slate-500">בחר זמן שבו יש חלון מספק בסידור העבודה (15 דק׳ ומעלה).</p>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">מועד הטיפול</label>
-              <input type="datetime-local" value={schedAt} onChange={(e) => setSchedAt(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+            <p className="text-xs text-slate-500 mb-3">בחר חלון פנוי בסידור העבודה (15 דק׳ ומעלה) — לחיצה תסמן את הזמן.</p>
+
+            <div className="flex-1 overflow-y-auto space-y-3 -mx-1 px-1">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                <div className="flex items-center gap-1.5 text-xs font-black text-slate-600 mb-2">
+                  <Clock className="w-3.5 h-3.5 text-emerald-600" /> סידור עבודה — חלונות פנויים
+                </div>
+                {dispatchLoading ? (
+                  <div className="py-6 flex justify-center"><div className="w-6 h-6 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin"></div></div>
+                ) : (() => {
+                  const windows = computeWindows(dispatch && dispatch.schedule);
+                  if (!dispatch || !dispatch.schedule || dispatch.schedule.length === 0) {
+                    return <div className="text-xs text-slate-500 py-2">אין סידור עבודה זמין כרגע לאוטובוס זה. ניתן לבחור זמן ידני למטה.</div>;
+                  }
+                  if (windows.length === 0) {
+                    return <div className="text-xs text-slate-500 py-2">לא נמצאו חלונות פנויים בין הנסיעות היום. בחר זמן ידני למטה.</div>;
+                  }
+                  return (
+                    <div className="space-y-2">
+                      {windows.map((w, idx) => {
+                        const active = selectedSlot === idx;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            disabled={!w.enough}
+                            onClick={() => pickSlot(w, idx)}
+                            className={`w-full text-right rounded-xl p-2.5 border transition-all flex items-center justify-between gap-2 ${
+                              active
+                                ? 'bg-emerald-600 border-emerald-600 text-white shadow-md'
+                                : w.enough
+                                ? 'bg-white border-emerald-200 hover:border-emerald-400 hover:bg-emerald-50'
+                                : 'bg-rose-50/60 border-rose-100 opacity-70 cursor-not-allowed'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className={`font-mono text-sm font-bold ${active ? 'text-white' : 'text-slate-900'}`} dir="ltr">{w.startTime}–{w.endTime}</span>
+                              {active && <Check className="w-4 h-4 flex-shrink-0" />}
+                              {w.location && <span className={`text-[10px] truncate ${active ? 'text-emerald-100' : 'text-slate-400'}`}>{w.location}</span>}
+                            </div>
+                            <span className={`text-xs font-black px-2 py-0.5 rounded-full flex-shrink-0 ${
+                              active ? 'bg-white/20 text-white'
+                              : w.enough ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-rose-100 text-rose-700'
+                            }`}>
+                              {w.enough ? `${w.minutes} דק׳ ✓` : `${w.minutes} דק׳ · קצר`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">או בחר זמן ידני</label>
+                <input type="datetime-local" value={schedAt} onChange={(e) => { setSchedAt(e.target.value); setSelectedSlot(null); }} className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">מיקום (לא חובה)</label>
+                <input type="text" value={schedLoc} onChange={(e) => setSchedLoc(e.target.value)} placeholder="תחנה מרכזית / חניון הבונים…" className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">מיקום (לא חובה)</label>
-              <input type="text" value={schedLoc} onChange={(e) => setSchedLoc(e.target.value)} placeholder="תחנה מרכזית / חניון הבונים…" className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
-            </div>
-            <div className="flex items-center gap-2 pt-1">
+
+            <div className="flex items-center gap-2 pt-3 mt-1 border-t border-slate-100">
               <button onClick={() => setScheduling(null)} className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm">ביטול</button>
               <button onClick={submitSchedule} disabled={actionLoading || !schedAt} className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md disabled:opacity-50">
                 {actionLoading ? 'שומר...' : 'שמור תזמון'}
