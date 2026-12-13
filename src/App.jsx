@@ -70,7 +70,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-100 via-slate-50 to-white flex flex-col">
+    <div className="min-h-screen bg-gradient-to-b from-slate-100 via-slate-50 to-white flex flex-col pb-[64px] lg:pb-0">
       <InstallPwaBanner />
       {user?.mustChangePin && <MustChangePasswordModal />}
       <Navbar currentView={viewToRender} setCurrentView={(v) => { setActiveReportId(null); setFleetInitialFilter(''); setCurrentView(v); }} />
