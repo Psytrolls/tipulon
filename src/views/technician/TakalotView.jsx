@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation } from 'lucide-react';
+import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList } from 'lucide-react';
 
 const TABS = [
   { id: 'פתוחה', label: 'לטיפול' },
@@ -319,6 +319,17 @@ export default function TakalotView({ onStartTreatment }) {
                   </div>
                 )}
               </div>
+
+              {/* The bus is also due for a preventive treatment → shortcut into the
+                  טיפול מונע flow, which creates its own separate record. */}
+              {t.needs_preventive && t.status !== 'בוצעה' && onStartTreatment && (
+                <button
+                  onClick={() => onStartTreatment(t.bus_number)}
+                  className="mt-2 w-full py-2.5 bg-indigo-50 border border-indigo-200 text-indigo-800 text-sm font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-indigo-100 transition-colors"
+                >
+                  <ClipboardList className="w-4 h-4" /> פתח גם טיפול מונע לרכב (רישום נפרד)
+                </button>
+              )}
             </div>
           ))}
         </div>

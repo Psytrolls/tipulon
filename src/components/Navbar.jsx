@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { 
   Bus, 
@@ -21,6 +21,19 @@ import {
 export default function Navbar({ currentView, setCurrentView }) {
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openCount, setOpenCount] = useState(0);
+
+  // Count of open (unhandled) proactive faults → surfaced as a badge so the
+  // technician can see at a glance that there are faults waiting.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    fetch(`/api/takalot?status=${encodeURIComponent('פתוחה')}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled && d) setOpenCount((d.takalot || []).length); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user, currentView]);
 
   if (!user) return null;
 
@@ -50,13 +63,28 @@ export default function Navbar({ currentView, setCurrentView }) {
 
   const links = isAdmin ? adminLinks : techLinks;
 
+  // Primary destinations surfaced in the always-visible mobile bottom bar,
+  // so the technician doesn't have to dig through the burger menu.
+  const bottomLinks = isAdmin
+    ? [
+        { id: 'dashboard', label: 'בקרה', icon: LayoutDashboard },
+        { id: 'takalot', label: 'תקלות', icon: Wrench, badge: openCount },
+        { id: 'open-takalot', label: 'פתיחה', icon: PlusCircle },
+      ]
+    : [
+        { id: 'new-treatment', label: 'טיפול', icon: ClipboardCheck },
+        { id: 'takalot', label: 'תקלות', icon: Wrench, badge: openCount },
+        { id: 'takalot-history', label: 'היסטוריה', icon: History },
+      ];
+
   const handleNav = (id) => {
     setCurrentView(id);
     setMobileMenuOpen(false);
   };
 
   return (
-    <header 
+    <>
+    <header
       className="bg-slate-900/85 backdrop-blur-xl border-b border-white/10 sticky top-0 z-40 shadow-lg shadow-black/20 transition-all"
       style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
     >
@@ -186,5 +214,45 @@ export default function Navbar({ currentView, setCurrentView }) {
         </div>
       )}
     </header>
+
+    {/* Mobile bottom navigation — always visible, one tap to the key screens */}
+    <nav
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur-xl border-t border-white/10 shadow-[0_-4px_20px_rgba(0,0,0,0.3)]"
+      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+    >
+      <div className="flex items-stretch justify-around">
+        {bottomLinks.map((link) => {
+          const Icon = link.icon;
+          const active = currentView === link.id;
+          return (
+            <button
+              key={link.id}
+              onClick={() => handleNav(link.id)}
+              className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 py-2 min-h-[58px] transition-colors ${active ? 'text-emerald-300' : 'text-slate-400 hover:text-slate-200'}`}
+            >
+              {active && <span className="absolute top-0 inset-x-7 h-0.5 bg-emerald-400 rounded-full"></span>}
+              <div className="relative">
+                <Icon className="w-5 h-5" />
+                {link.badge > 0 && (
+                  <span className="absolute -top-1.5 -left-2 min-w-[16px] h-4 px-1 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow">
+                    {link.badge > 99 ? '99+' : link.badge}
+                  </span>
+                )}
+              </div>
+              <span className="text-[10px] font-bold">{link.label}</span>
+            </button>
+          );
+        })}
+        <button
+          onClick={() => setMobileMenuOpen(true)}
+          className="flex-1 flex flex-col items-center justify-center gap-0.5 py-2 min-h-[58px] text-slate-400 hover:text-slate-200 transition-colors"
+          aria-label="עוד"
+        >
+          <Menu className="w-5 h-5" />
+          <span className="text-[10px] font-bold">עוד</span>
+        </button>
+      </div>
+    </nav>
+    </>
   );
 }
