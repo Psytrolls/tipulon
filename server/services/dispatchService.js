@@ -4,6 +4,10 @@ import { getStationNameFromCoords } from './depotService.js';
 const cache = new Map();
 const CACHE_TTL_MS = 15 * 1000; // 15 seconds cache for live GPS
 
+// Minimum free window (minutes) a bus must have before a preventive treatment can start.
+// Business rule: a technician needs at least this long with the bus parked.
+const MIN_TREATMENT_MINUTES = 15;
+
 const toMins = (timeStr) => {
   if (!timeStr || !timeStr.includes(':')) return 0;
   const [h, m] = timeStr.split(':').map(Number);
@@ -234,14 +238,14 @@ function analyzeTimeWindowAndNavigation(tasks, currentTask, operatorName, gpsInf
     if (!isShiftFinished) {
       if (isTripActive) {
         // Bus currently driving
-        if (availableMinutes >= 20) {
+        if (availableMinutes >= MIN_TREATMENT_MINUTES) {
           timeBadgeType = 'WARNING';
           isTimeSufficient = true;
           timeVerdictText = `🟡 בנסיעה כעת (מסיים ב-${currentTask.order_end_time}) – לאחר מכן יש ${availableMinutes} דק׳ פנויות עד ${nextDeparture}`;
         } else {
           timeBadgeType = 'DANGER';
           isTimeSufficient = false;
-          timeVerdictText = `⛔ בנסיעה כעת (מסיים ב-${currentTask.order_end_time}) – הפסקה קצרה של ${availableMinutes} דק׳ בלבד (יוצא שוב ב-${nextDeparture}). לא מספיק לטיפול (נדרש מינימום 20 דק׳)!`;
+          timeVerdictText = `⛔ בנסיעה כעת (מסיים ב-${currentTask.order_end_time}) – הפסקה קצרה של ${availableMinutes} דק׳ בלבד (יוצא שוב ב-${nextDeparture}). לא מספיק לטיפול (נדרש מינימום ${MIN_TREATMENT_MINUTES} דק׳)!`;
         }
       } else {
         // Bus currently parked at station / depot
@@ -252,14 +256,14 @@ function analyzeTimeWindowAndNavigation(tasks, currentTask, operatorName, gpsInf
         remainingNow = Math.max(0, remainingNow);
         availableMinutes = remainingNow;
 
-        if (remainingNow >= 20) {
+        if (remainingNow >= MIN_TREATMENT_MINUTES) {
           timeBadgeType = 'SUCCESS';
           isTimeSufficient = true;
           timeVerdictText = `🟢 פנוי לטיפול מונע! נותרו ${remainingNow} דקות פנויות (יוצא ב-${nextDeparture})`;
         } else {
           timeBadgeType = 'DANGER';
           isTimeSufficient = false;
-          timeVerdictText = `⛔ הפסקה קצרה (${remainingNow} דק׳ נותרו) – יוצא ב-${nextDeparture}. אין מספיק זמן (מינימום 20 דק׳ לטיפול מונע)!`;
+          timeVerdictText = `⛔ הפסקה קצרה (${remainingNow} דק׳ נותרו) – יוצא ב-${nextDeparture}. אין מספיק זמן (מינימום ${MIN_TREATMENT_MINUTES} דק׳ לטיפול מונע)!`;
         }
       }
     }

@@ -252,7 +252,7 @@ export function securityHeadersMiddleware(req, res, next) {
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 
   // Permissions Policy - allow camera for bus OCR scanner
-  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)');
 
   // Content Security Policy (CSP)
   const csp = [
