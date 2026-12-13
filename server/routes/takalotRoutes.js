@@ -200,22 +200,23 @@ router.patch('/:id/schedule', requireAuth, (req, res) => {
       return res.status(409).json({ error: 'התקלה כבר שובצה לטכנאי אחר' });
     }
 
-    const { scheduledAt, scheduledLocation } = req.body || {};
+    const { scheduledAt, scheduledLocation, windowMinutes } = req.body || {};
     const when = new Date(scheduledAt);
     if (!scheduledAt || isNaN(when.getTime())) {
       return res.status(400).json({ error: 'זמן מתוזמן לא תקין' });
     }
     const location = scheduledLocation ? String(scheduledLocation).trim().slice(0, 200) : null;
+    const windowMin = (windowMinutes != null && !isNaN(Number(windowMinutes))) ? Math.max(0, Math.round(Number(windowMinutes))) : null;
 
     // The technician claiming it becomes the owner (admins keep an existing owner if set).
     const assignee = takala.technician_id && isAdmin ? takala.technician_id : req.user.id;
 
     db.prepare(`
       UPDATE takalot
-      SET technician_id = ?, scheduled_at = ?, scheduled_location = ?, status = 'מתוזמנת',
+      SET technician_id = ?, scheduled_at = ?, scheduled_location = ?, scheduled_window_minutes = ?, status = 'מתוזמנת',
           updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(assignee, when.toISOString(), location, takala.id);
+    `).run(assignee, when.toISOString(), location, windowMin, takala.id);
 
     logAudit(
       req.user.id,
