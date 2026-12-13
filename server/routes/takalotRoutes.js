@@ -241,10 +241,11 @@ router.patch('/:id/status', requireAuth, (req, res) => {
     const takala = loadTakalaForUser(req, res);
     if (!takala) return;
 
-    const { status, reportId } = req.body || {};
+    const { status, reportId, resolution } = req.body || {};
     if (!VALID_STATUS.includes(status)) {
       return res.status(400).json({ error: 'סטטוס תקלה לא תקין' });
     }
+    const resolutionText = resolution != null ? String(resolution).trim().slice(0, 1000) : null;
 
     const isAdmin = req.user.role === 'admin';
     // Only an admin or the assigned technician may change status. Cancelling is admin-only.
@@ -260,9 +261,10 @@ router.patch('/:id/status', requireAuth, (req, res) => {
 
     db.prepare(`
       UPDATE takalot
-      SET status = ?, completed_at = COALESCE(?, completed_at), report_id = ?, updated_at = CURRENT_TIMESTAMP
+      SET status = ?, completed_at = COALESCE(?, completed_at),
+          resolution = COALESCE(?, resolution), report_id = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(status, completedAt, linkedReport, takala.id);
+    `).run(status, completedAt, resolutionText, linkedReport, takala.id);
 
     logAudit(
       req.user.id,

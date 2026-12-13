@@ -29,6 +29,7 @@ export default function Navbar({ currentView, setCurrentView }) {
   const techLinks = [
     { id: 'new-treatment', label: 'טיפול חדש', icon: ClipboardCheck },
     { id: 'takalot', label: 'תקלות יזומות', icon: Wrench },
+    { id: 'takalot-history', label: 'היסטוריית תקלות', icon: History },
     { id: 'depot-map', label: 'מפת חניונים 🗺️', icon: MapPin },
     { id: 'reports', label: 'היסטוריית טיפולים', icon: FileText },
   ];
@@ -38,6 +39,7 @@ export default function Navbar({ currentView, setCurrentView }) {
     { id: 'fleet', label: 'צי אוטובוסים', icon: Bus },
     { id: 'takalot', label: 'תקלות יזומות', icon: Wrench },
     { id: 'open-takalot', label: 'פתיחת תקלות', icon: PlusCircle },
+    { id: 'takalot-history', label: 'היסטוריית תקלות', icon: History },
     { id: 'depot-map', label: 'מפת חניונים 🗺️', icon: MapPin },
     { id: 'follow-up', label: 'תור המשך טיפול', icon: AlertTriangle },
     { id: 'reports', label: 'דוחות והיסטוריה', icon: FileText },
