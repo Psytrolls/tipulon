@@ -61,6 +61,8 @@ export default function TakalotView({ onStartTreatment }) {
   const [dispatch, setDispatch] = useState(null);
   const [dispatchLoading, setDispatchLoading] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState(null);
+  const [completing, setCompleting] = useState(null);
+  const [resolutionText, setResolutionText] = useState('');
 
   const load = async () => {
     try {
@@ -134,17 +136,20 @@ export default function TakalotView({ onStartTreatment }) {
     }
   };
 
-  const markDone = async (t) => {
+  const openComplete = (t) => { setCompleting(t); setResolutionText(''); };
+
+  const submitComplete = async () => {
+    if (!completing) return;
     setActionLoading(true);
     try {
-      const res = await fetch(`/api/takalot/${t.id}/status`, {
+      const res = await fetch(`/api/takalot/${completing.id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'בוצעה' })
+        body: JSON.stringify({ status: 'בוצעה', resolution: resolutionText.trim() || null })
       });
-      if (res.ok) load();
+      if (res.ok) { setCompleting(null); load(); }
     } catch (err) {
-      console.error('Mark done error:', err);
+      console.error('Complete takala error:', err);
     } finally {
       setActionLoading(false);
     }
@@ -227,6 +232,15 @@ export default function TakalotView({ onStartTreatment }) {
                 <MapPin className="w-3.5 h-3.5" />
                 {t.operator}{t.scheduled_location ? ` · ${t.scheduled_location}` : ''}
               </div>
+              <div className="flex items-center flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-400 mt-1">
+                <span>נפתח: {formatWhen(t.created_at)}</span>
+                {t.completed_at && <span>· בוצע: {formatWhen(t.completed_at)}</span>}
+              </div>
+              {t.resolution && (
+                <div className="mt-2 text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
+                  <span className="font-bold text-slate-500">בוצע: </span>{t.resolution}
+                </div>
+              )}
 
               {t.status === 'מתוזמנת' && (
                 <div className="mt-3 bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 flex items-center flex-wrap gap-x-2 gap-y-1 text-sm font-bold text-blue-900">
@@ -250,7 +264,7 @@ export default function TakalotView({ onStartTreatment }) {
                     <button onClick={() => onStartTreatment && onStartTreatment(t.bus_number)} className="flex-1 py-2.5 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm">
                       <Play className="w-4 h-4" /> התחל טיפול
                     </button>
-                    <button onClick={() => markDone(t)} disabled={actionLoading} className="py-2.5 px-3 border border-emerald-200 text-emerald-700 text-sm font-bold rounded-xl hover:bg-emerald-50 disabled:opacity-50" title="סמן כבוצע">
+                    <button onClick={() => openComplete(t)} disabled={actionLoading} className="py-2.5 px-3 border border-emerald-200 text-emerald-700 text-sm font-bold rounded-xl hover:bg-emerald-50 disabled:opacity-50" title="סמן כבוצע">
                       <Check className="w-4 h-4" />
                     </button>
                   </>
@@ -270,6 +284,27 @@ export default function TakalotView({ onStartTreatment }) {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* completion modal */}
+      {completing && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-slate-200 space-y-4">
+            <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+              <Check className="w-5 h-5 text-emerald-600" /> סיום תקלה · <span dir="ltr">{completing.bus_number}</span>
+            </h3>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">מה בוצע?</label>
+              <textarea value={resolutionText} onChange={(e) => setResolutionText(e.target.value)} rows={4} placeholder="תאר מה בוצע בטיפול…" className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+            </div>
+            <div className="flex items-center gap-2">
+              <button onClick={() => setCompleting(null)} className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm">ביטול</button>
+              <button onClick={submitComplete} disabled={actionLoading} className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md disabled:opacity-50">
+                {actionLoading ? 'שומר...' : 'סמן כבוצע'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

@@ -12,6 +12,7 @@ import AuditLogsView from './views/admin/AuditLogsView';
 import FleetView from './views/admin/FleetView';
 import DepotMapView from './views/technician/DepotMapView';
 import TakalotView from './views/technician/TakalotView';
+import TakalotHistoryView from './views/technician/TakalotHistoryView';
 import OpenTakalotView from './views/admin/OpenTakalotView';
 import ErrorBoundary from './components/ErrorBoundary';
 import InstallPwaBanner from './components/InstallPwaBanner';
@@ -126,6 +127,10 @@ export default function App() {
 
         {viewToRender === 'open-takalot' && isAdmin && (
           <OpenTakalotView />
+        )}
+
+        {viewToRender === 'takalot-history' && (
+          <TakalotHistoryView />
         )}
 
         {viewToRender === 'reports' && (
