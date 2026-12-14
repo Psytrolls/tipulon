@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff, ChevronDown } from 'lucide-react';
+import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff, ChevronDown, Sparkles } from 'lucide-react';
 import { enqueueComplete, pendingIds } from '../../utils/offlineQueue';
 
 const TABS = [
@@ -86,24 +86,26 @@ export default function TakalotView({ onStartTreatment }) {
   const [availLoading, setAvailLoading] = useState(false);
   const [byCity, setByCity] = useState(false);
   const [cityFilter, setCityFilter] = useState(null);
+  const [smartOn, setSmartOn] = useState(false);
 
-  // Shared live-availability load (powers both "free now" and "by city").
+  // Shared live-availability load (powers "free now", "by city" and smart mode).
   const loadAvailability = async () => {
-    if (Object.keys(availability).length > 0) return true;
+    if (Object.keys(availability).length > 0) return availability;
     setAvailLoading(true);
     try {
       const res = await fetch('/api/takalot/availability');
       if (res.ok) {
         const data = await res.json();
-        setAvailability(data.availability || {});
-        return true;
+        const map = data.availability || {};
+        setAvailability(map);
+        return map;
       }
     } catch (err) {
       console.error('availability error:', err);
     } finally {
       setAvailLoading(false);
     }
-    return false;
+    return null;
   };
 
   const toggleAvailFilter = async () => {
@@ -114,6 +116,28 @@ export default function TakalotView({ onStartTreatment }) {
   const toggleByCity = async () => {
     if (byCity) { setByCity(false); setCityFilter(null); return; }
     if (await loadAvailability()) setByCity(true);
+  };
+
+  // Smart mode: one tap → check live status, drop garage/busy, and start the
+  // technician in the city with the most free buses (urgent first).
+  const runSmart = async () => {
+    if (smartOn) { setSmartOn(false); setAvailFilter(false); setByCity(false); setCityFilter(null); return; }
+    const map = await loadAvailability();
+    if (!map) return;
+    const scope = activeOp ? statusFiltered.filter(t => (t.operator || 'ללא מפעיל') === activeOp) : statusFiltered;
+    const counts = {};
+    for (const t of scope) {
+      const a = map[t.bus_number];
+      if (a && a.available && !a.garage) {
+        const c = a.city || 'ללא עיר';
+        counts[c] = (counts[c] || 0) + 1;
+      }
+    }
+    const top = Object.entries(counts).sort((x, y) => y[1] - x[1])[0];
+    setAvailFilter(true);
+    setByCity(true);
+    setSmartOn(true);
+    setCityFilter(top ? top[0] : null);
   };
 
   const toggleExpand = (id) => setExpanded(prev => {
@@ -345,23 +369,49 @@ export default function TakalotView({ onStartTreatment }) {
   const operators = [...new Set(statusFiltered.map(t => t.operator || 'ללא מפעיל'))].sort((a, b) => a.localeCompare(b, 'he'));
   const activeOp = opFilter && operators.includes(opFilter) ? opFilter : null;
   const opScoped = activeOp ? statusFiltered.filter(t => (t.operator || 'ללא מפעיל') === activeOp) : statusFiltered;
-  let filtered = opScoped;
-  // "Free now" filter (open tab): only buses with no schedule / a long break.
-  if (availFilter && tab === 'פתוחה') {
-    filtered = filtered.filter(t => availability[t.bus_number]?.available);
-  }
-  // "By city" filter (open tab): only buses whose live city matches.
+  const windowOf = (bus) => {
+    const a = availability[bus];
+    if (!a) return 0;
+    return a.minutes == null ? 100000 : a.minutes; // no-schedule/shift-done = most free
+  };
+  // Base open list after the "free now" filter (drives city chips + recommendation).
+  const freeBase = (availFilter && tab === 'פתוחה')
+    ? opScoped.filter(t => availability[t.bus_number]?.available)
+    : opScoped;
+  let filtered = freeBase;
   if (cityFilter && tab === 'פתוחה') {
     filtered = filtered.filter(t => (availability[t.bus_number]?.city || 'ללא עיר') === cityFilter);
   }
-  // City groups (counts) for the chip row, from the operator-scoped open list.
+  // Smart order of the open list: urgent first, then the most free time.
+  if (tab === 'פתוחה' && (availFilter || byCity)) {
+    filtered = [...filtered].sort((a, b) => {
+      const ua = a.severity === 'דחוף' ? 0 : 1;
+      const ub = b.severity === 'דחוף' ? 0 : 1;
+      if (ua !== ub) return ua - ub;
+      return windowOf(b.bus_number) - windowOf(a.bus_number);
+    });
+  }
+  // City chips: free-per-city when "free now" is on, otherwise all open per city.
   const cityGroups = byCity && tab === 'פתוחה'
-    ? Object.entries(opScoped.reduce((acc, t) => {
+    ? Object.entries(freeBase.reduce((acc, t) => {
         const c = availability[t.bus_number]?.city || 'ללא עיר';
         acc[c] = (acc[c] || 0) + 1;
         return acc;
       }, {})).sort((a, b) => b[1] - a[1])
     : [];
+  // Smart recommendation: free buses per city (excludes garage/busy).
+  const rankedFreeCities = (tab === 'פתוחה' && Object.keys(availability).length)
+    ? Object.entries(opScoped.reduce((acc, t) => {
+        const a = availability[t.bus_number];
+        if (a && a.available && !a.garage) {
+          const c = a.city || 'ללא עיר';
+          acc[c] = (acc[c] || 0) + 1;
+        }
+        return acc;
+      }, {})).sort((a, b) => b[1] - a[1])
+    : [];
+  const totalFree = rankedFreeCities.reduce((s, [, n]) => s + n, 0);
+  const topCity = rankedFreeCities[0] || null;
   // In the "done" tab, surface faults not yet closed in EDI at the top.
   if (tab === 'בוצעה') {
     filtered = [...filtered].sort((a, b) => {
@@ -392,7 +442,7 @@ export default function TakalotView({ onStartTreatment }) {
         {TABS.map(t => (
           <button
             key={t.id}
-            onClick={() => { setTab(t.id); setOpFilter(null); setAvailFilter(false); setByCity(false); setCityFilter(null); }}
+            onClick={() => { setTab(t.id); setOpFilter(null); setAvailFilter(false); setByCity(false); setCityFilter(null); setSmartOn(false); }}
             className={`px-4 py-2 rounded-full text-sm font-bold transition-colors ${tab === t.id ? 'bg-emerald-700 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
           >
             {t.label} {counts[t.id] > 0 && <span className={tab === t.id ? 'opacity-90' : 'text-slate-400'}>· {counts[t.id]}</span>}
@@ -422,6 +472,30 @@ export default function TakalotView({ onStartTreatment }) {
 
       {tab === 'פתוחה' && statusFiltered.length > 0 && (
         <div className="space-y-2">
+          <button
+            onClick={runSmart}
+            disabled={availLoading}
+            className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-black transition-colors disabled:opacity-60 ${smartOn ? 'bg-indigo-50 text-indigo-800 border border-indigo-200' : 'bg-gradient-to-l from-indigo-600 to-violet-600 text-white shadow-sm'}`}
+          >
+            {availLoading
+              ? <><span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></span> מחשב…</>
+              : smartOn
+                ? <><Sparkles className="w-4 h-4" /> מצב חכם פעיל · בטל</>
+                : <><Sparkles className="w-4 h-4" /> מה לעשות עכשיו?</>}
+          </button>
+
+          {smartOn && (
+            totalFree > 0 && topCity ? (
+              <div className="bg-gradient-to-l from-indigo-600 to-violet-600 text-white rounded-xl p-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-black text-indigo-200"><Sparkles className="w-3.5 h-3.5" /> ההמלצה שלי עכשיו</div>
+                <div className="text-sm font-black mt-0.5">{totalFree} אוטובוסים פנויים · הכי הרבה ב{topCity[0]} ({topCity[1]})</div>
+                <div className="text-[11px] text-indigo-100/90 mt-0.5">התחלתי מ{topCity[0]} · דחופים בראש · ערים נוספות למטה</div>
+              </div>
+            ) : (
+              <div className="bg-slate-100 text-slate-600 rounded-xl p-3 text-sm font-bold text-center">אין אוטובוסים פנויים כרגע</div>
+            )
+          )}
+
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={toggleAvailFilter}
