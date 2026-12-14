@@ -488,8 +488,11 @@ router.get('/availability', requireAuth, async (req, res) => {
         const { bus_number, operator } = rows[next++];
         try {
           const d = await getBusLiveDispatch(bus_number, operator || null);
-          const garage = (d && isInGarageZone(d.lat, d.lon)) || looksLikeGarage(d);
-          const charging = !garage && d && isInChargingZone(d.lat, d.lon);
+          // Charging geofence wins over the garage text match: the charging spot
+          // sits next to "מוסך דן (עמק שרה)", so the name contains מוסך even though
+          // the bus is actually charging.
+          const charging = Boolean(d && isInChargingZone(d.lat, d.lon));
+          const garage = !charging && ((d && isInGarageZone(d.lat, d.lon)) || looksLikeGarage(d));
           const fw = computeFreeWindow(d && d.schedule, nowMin);
           availability[bus_number] = {
             // A charging bus is parked at the charger → treat it as available.

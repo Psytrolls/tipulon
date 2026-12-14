@@ -6,8 +6,10 @@ import { isInGarageZone, isInChargingZone, looksLikeGarage } from '../config/gar
 // when we have GPS (so we never clear a known status without evidence).
 function persistGarageStatus(busNumber, lat, lon, d) {
   if (lat == null || lon == null) return;
-  const inGarage = (isInGarageZone(lat, lon) || looksLikeGarage(d)) ? 1 : 0;
-  const inCharging = (!inGarage && isInChargingZone(lat, lon)) ? 1 : 0;
+  // Charging geofence takes priority over the garage text match (the charging
+  // spot's station name contains מוסך).
+  const inCharging = isInChargingZone(lat, lon) ? 1 : 0;
+  const inGarage = (!inCharging && (isInGarageZone(lat, lon) || looksLikeGarage(d))) ? 1 : 0;
   try {
     db.prepare("UPDATE buses SET in_garage = ?, in_charging = ?, garage_checked_at = datetime('now') WHERE bus_number = ?")
       .run(inGarage, inCharging, busNumber);
