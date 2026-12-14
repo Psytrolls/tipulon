@@ -6,7 +6,8 @@
 //   Circle:  { name: 'מוסך דן', lat: 31.2500, lon: 34.7900, radiusM: 300 }
 //   Polygon: { name: 'מוסך דן', polygon: [[lat, lon], [lat, lon], ...] }  // ≥3 points
 export const GARAGE_ZONES = [
-  // { name: 'מוסך דן', lat: 0, lon: 0, radiusM: 300 },
+  // מוסך דן — 31°13'20.5"N 34°48'31.0"E, radius 150 m.
+  { name: 'מוסך דן', lat: 31.222361, lon: 34.808611, radiusM: 150 },
 ];
 
 function haversineM(lat1, lon1, lat2, lon2) {

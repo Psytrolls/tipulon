@@ -572,7 +572,7 @@ export default function TakalotView({ onStartTreatment }) {
               {t.status === 'פתוחה' && (availFilter || byCity) && availability[t.bus_number] && (
                 availability[t.bus_number].garage ? (
                   <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1.5">
-                    <Wrench className="w-3.5 h-3.5 shrink-0" /> במוסך — לא זמין לטיפול
+                    <Wrench className="w-3.5 h-3.5 shrink-0" /> במוסך — בטיפול (לא זמין)
                   </div>
                 ) : availability[t.bus_number].available ? (
                   <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-1.5 mt-1.5">
