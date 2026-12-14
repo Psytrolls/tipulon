@@ -67,6 +67,7 @@ export default function TakalotView({ onStartTreatment }) {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('פתוחה');
   const [scheduling, setScheduling] = useState(null);
+  const [locating, setLocating] = useState(null);
   const [schedAt, setSchedAt] = useState('');
   const [schedLoc, setSchedLoc] = useState('');
   const [schedMinutes, setSchedMinutes] = useState(null);
@@ -127,6 +128,18 @@ export default function TakalotView({ onStartTreatment }) {
     setSchedLoc(t.scheduled_location || '');
     setSchedMinutes(t.scheduled_window_minutes ?? null);
     // Load the bus's live work schedule (סידור עבודה) so the technician can pick a real window.
+    setDispatch(null);
+    setDispatchLoading(true);
+    fetch(`/api/buses/${encodeURIComponent(t.bus_number)}/live-dispatch?operator=${encodeURIComponent(t.operator || '')}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => setDispatch(data))
+      .catch(err => console.error('dispatch load error:', err))
+      .finally(() => setDispatchLoading(false));
+  };
+
+  // View-only: show where the bus is now (GPS) without opening the scheduler.
+  const openLocation = (t) => {
+    setLocating(t);
     setDispatch(null);
     setDispatchLoading(true);
     fetch(`/api/buses/${encodeURIComponent(t.bus_number)}/live-dispatch?operator=${encodeURIComponent(t.operator || '')}`)
@@ -478,23 +491,23 @@ export default function TakalotView({ onStartTreatment }) {
 
               {/* actions */}
               <div className="mt-2 flex items-center gap-2">
-                {t.status === 'פתוחה' && !t.is_mine && (
-                  <button onClick={() => claimTakala(t)} disabled={actionLoading} className="flex-1 py-2 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-[13px] font-bold rounded-lg flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50">
-                    <Hand className="w-3.5 h-3.5" /> אני על זה
-                  </button>
-                )}
-                {t.status === 'פתוחה' && t.is_mine === 1 && (
+                {t.status === 'פתוחה' && (
                   <>
                     <button onClick={() => openSchedule(t)} className="flex-1 py-2 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-[13px] font-bold rounded-lg flex items-center justify-center gap-1.5 shadow-sm">
-                      <Calendar className="w-3.5 h-3.5" /> קבע זמן
+                      <Calendar className="w-3.5 h-3.5" /> קבע זמן לפי סידור
                     </button>
-                    <button onClick={() => openComplete(t)} disabled={actionLoading || isPending} className="py-2 px-2.5 border border-emerald-200 text-emerald-700 rounded-lg hover:bg-emerald-50 disabled:opacity-50" title="סמן כבוצע">
-                      <Check className="w-4 h-4" />
-                    </button>
+                    {t.is_mine === 1 && (
+                      <button onClick={() => openComplete(t)} disabled={actionLoading || isPending} className="py-2 px-2.5 border border-emerald-200 text-emerald-700 rounded-lg hover:bg-emerald-50 disabled:opacity-50" title="סמן כבוצע">
+                        <Check className="w-4 h-4" />
+                      </button>
+                    )}
                   </>
                 )}
                 {t.status === 'מתוזמנת' && (
                   <>
+                    <button onClick={() => openLocation(t)} className="py-2 px-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg" title="מיקום האוטובוס">
+                      <Navigation className="w-4 h-4" />
+                    </button>
                     <button onClick={() => openSchedule(t)} className="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[13px] font-bold rounded-lg">שנה זמן</button>
                     <button onClick={() => openComplete(t)} disabled={actionLoading || isPending} className="flex-1 py-2 bg-gradient-to-l from-emerald-600 to-teal-600 text-white text-[13px] font-bold rounded-lg flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50">
                       <Check className="w-3.5 h-3.5" /> סמן כבוצע
@@ -673,10 +686,52 @@ export default function TakalotView({ onStartTreatment }) {
 
             <div className="flex items-center gap-2 pt-3 mt-1 border-t border-slate-100">
               <button onClick={() => setScheduling(null)} className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm">ביטול</button>
-              <button onClick={submitSchedule} disabled={actionLoading || !schedAt} className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md disabled:opacity-50">
-                {actionLoading ? 'שומר...' : 'שמור תזמון'}
+              <button onClick={submitSchedule} disabled={actionLoading || !schedAt} className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5">
+                {actionLoading
+                  ? 'שומר...'
+                  : scheduling.is_mine === 1
+                    ? 'שמור תזמון'
+                    : <><Hand className="w-4 h-4" /> אני על זה · שמור תזמון</>}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* bus location modal (view-only GPS) */}
+      {locating && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setLocating(null)}>
+          <div className="bg-white rounded-2xl p-5 max-w-sm w-full shadow-2xl border border-slate-200 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+              <Navigation className="w-5 h-5 text-emerald-600" /> מיקום האוטובוס · <span dir="ltr">{locating.bus_number}</span>
+            </h3>
+            {dispatchLoading ? (
+              <div className="flex justify-center py-8"><div className="w-7 h-7 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin"></div></div>
+            ) : dispatch && (dispatch.hasGps || dispatch.targetStation || dispatch.location) ? (
+              <div className="bg-gradient-to-l from-slate-900 to-slate-800 text-white rounded-xl p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-black text-emerald-300">
+                    <Navigation className="w-3.5 h-3.5" /> {dispatch.hasGps ? 'מיקום חי לפי GPS' : 'מיקום אחרון ידוע'}
+                  </div>
+                  {dispatch.gpsTime && <span className="text-[10px] text-slate-400" dir="ltr">{dispatch.gpsTime}</span>}
+                </div>
+                <div className="text-sm font-black mt-1">{dispatch.targetStation || dispatch.location || '—'}</div>
+                {(dispatch.statusLabel || dispatch.speed != null) && (
+                  <div className="text-[11px] text-slate-300 mt-0.5">
+                    {dispatch.statusLabel}{dispatch.speed != null ? ` · ${dispatch.speed} קמ"ש` : ''}
+                  </div>
+                )}
+                {(dispatch.mapsUrl || dispatch.wazeUrl) && (
+                  <div className="flex items-center gap-2 mt-2">
+                    {dispatch.mapsUrl && <a href={dispatch.mapsUrl} target="_blank" rel="noopener noreferrer" className="flex-1 text-center py-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-bold">🗺️ מפות</a>}
+                    {dispatch.wazeUrl && <a href={dispatch.wazeUrl} target="_blank" rel="noopener noreferrer" className="flex-1 text-center py-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-bold">Waze</a>}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="text-center text-slate-500 font-bold py-6 text-sm">אין מיקום זמין כרגע</div>
+            )}
+            <button onClick={() => setLocating(null)} className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm">סגור</button>
           </div>
         </div>
       )}
