@@ -10,6 +10,13 @@ export const GARAGE_ZONES = [
   { name: 'מוסך דן', lat: 31.222361, lon: 34.808611, radiusM: 150 },
 ];
 
+// Electric-bus charging zones. A bus parked here is charging — stationary and a
+// good opportunity to treat — so it's shown as available, flagged בטעינה.
+export const CHARGING_ZONES = [
+  // עמדת טעינה — 31°13'14.3"N 34°49'09.6"E, radius 150 m.
+  { name: 'עמדת טעינה', lat: 31.220639, lon: 34.819333, radiusM: 150 },
+];
+
 function haversineM(lat1, lon1, lat2, lon2) {
   const R = 6371000;
   const toRad = (d) => (d * Math.PI) / 180;
@@ -33,9 +40,9 @@ function pointInPolygon(lat, lon, poly) {
   return inside;
 }
 
-export function isInGarageZone(lat, lon) {
+function isInZones(lat, lon, zones) {
   if (lat == null || lon == null || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
-  for (const z of GARAGE_ZONES) {
+  for (const z of zones) {
     if (Array.isArray(z.polygon) && z.polygon.length >= 3) {
       if (pointInPolygon(lat, lon, z.polygon)) return true;
     } else if (z.lat != null && z.lon != null) {
@@ -43,6 +50,14 @@ export function isInGarageZone(lat, lon) {
     }
   }
   return false;
+}
+
+export function isInGarageZone(lat, lon) {
+  return isInZones(lat, lon, GARAGE_ZONES);
+}
+
+export function isInChargingZone(lat, lon) {
+  return isInZones(lat, lon, CHARGING_ZONES);
 }
 
 // Text fallback: some dispatch records name the garage even without GPS.

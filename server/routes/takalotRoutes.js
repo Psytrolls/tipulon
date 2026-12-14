@@ -5,7 +5,7 @@ import { validateBusNumber } from '../validators.js';
 import { safeError } from '../utils/logger.js';
 import { sendToRole } from '../services/pushService.js';
 import { getBusLiveDispatch } from '../services/dispatchService.js';
-import { isInGarageZone, looksLikeGarage } from '../config/garageZones.js';
+import { isInGarageZone, isInChargingZone, looksLikeGarage } from '../config/garageZones.js';
 
 const router = express.Router();
 
@@ -217,6 +217,7 @@ router.get('/', requireAuth, (req, res) => {
       SELECT t.*,
         (CASE WHEN t.technician_id = ? THEN 1 ELSE 0 END) AS is_mine,
         COALESCE(b.in_garage, 0) AS in_garage,
+        COALESCE(b.in_charging, 0) AS in_charging,
         CASE
           WHEN b.bus_number IS NULL THEN 0
           WHEN b.status IN ('הטיפול הושלם','טיפול בתוקף')
@@ -488,10 +489,13 @@ router.get('/availability', requireAuth, async (req, res) => {
         try {
           const d = await getBusLiveDispatch(bus_number, operator || null);
           const garage = (d && isInGarageZone(d.lat, d.lon)) || looksLikeGarage(d);
+          const charging = !garage && d && isInChargingZone(d.lat, d.lon);
           const fw = computeFreeWindow(d && d.schedule, nowMin);
           availability[bus_number] = {
-            available: Boolean(!garage && fw.available),
+            // A charging bus is parked at the charger → treat it as available.
+            available: Boolean(!garage && (charging || fw.available)),
             garage: Boolean(garage),
+            charging: Boolean(charging),
             noSchedule: Boolean(fw.noSchedule),
             shiftDone: Boolean(fw.shiftDone),
             minutes: fw.minutes,
