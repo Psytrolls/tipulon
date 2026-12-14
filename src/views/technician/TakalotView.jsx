@@ -608,6 +608,11 @@ export default function TakalotView({ onStartTreatment }) {
                     {dispatch.gpsTime && <span className="text-[10px] text-slate-400" dir="ltr">{dispatch.gpsTime}</span>}
                   </div>
                   <div className="text-sm font-black mt-1">{dispatch.targetStation || dispatch.location || '—'}</div>
+                  {(dispatch.gpsCity || dispatch.homeBranch) && (dispatch.gpsCity || dispatch.homeBranch) !== dispatch.targetStation && (
+                    <div className="flex items-center gap-1 text-[11px] text-emerald-200 mt-0.5">
+                      <MapPin className="w-3 h-3" /> {dispatch.gpsCity || dispatch.homeBranch}
+                    </div>
+                  )}
                   {(dispatch.statusLabel || dispatch.speed != null) && (
                     <div className="text-[11px] text-slate-300 mt-0.5">
                       {dispatch.statusLabel}{dispatch.speed != null ? ` · ${dispatch.speed} קמ"ש` : ''}
@@ -716,6 +721,11 @@ export default function TakalotView({ onStartTreatment }) {
                   {dispatch.gpsTime && <span className="text-[10px] text-slate-400" dir="ltr">{dispatch.gpsTime}</span>}
                 </div>
                 <div className="text-sm font-black mt-1">{dispatch.targetStation || dispatch.location || '—'}</div>
+                {(dispatch.gpsCity || dispatch.homeBranch) && (dispatch.gpsCity || dispatch.homeBranch) !== dispatch.targetStation && (
+                  <div className="flex items-center gap-1 text-[11px] text-emerald-200 mt-0.5">
+                    <MapPin className="w-3 h-3" /> {dispatch.gpsCity || dispatch.homeBranch}
+                  </div>
+                )}
                 {(dispatch.statusLabel || dispatch.speed != null) && (
                   <div className="text-[11px] text-slate-300 mt-0.5">
                     {dispatch.statusLabel}{dispatch.speed != null ? ` · ${dispatch.speed} קמ"ש` : ''}
