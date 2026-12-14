@@ -5,6 +5,7 @@ import { validateBusNumber } from '../validators.js';
 import { safeError } from '../utils/logger.js';
 import { sendToRole } from '../services/pushService.js';
 import { getBusLiveDispatch } from '../services/dispatchService.js';
+import { isInGarageZone, looksLikeGarage } from '../config/garageZones.js';
 
 const router = express.Router();
 
@@ -21,19 +22,35 @@ function hhmmToMin(s) {
   return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
 }
 
-// Biggest gap (minutes) between consecutive scheduled trips.
-function maxScheduleGap(schedule) {
-  if (!Array.isArray(schedule)) return 0;
-  const times = schedule
+// Largest free window (minutes) from "now" onward, given the day's schedule.
+// Only real-duration tasks count; a window qualifies if it is now or later today.
+function computeFreeWindow(schedule, nowMin) {
+  const tasks = (Array.isArray(schedule) ? schedule : [])
     .map(w => ({ s: hhmmToMin(w.startTime), e: hhmmToMin(w.endTime) }))
-    .filter(w => w.s != null && w.e != null)
+    .filter(w => w.s != null && w.e != null && w.e > w.s)
     .sort((a, b) => a.s - b.s);
-  let max = 0;
-  for (let i = 0; i < times.length - 1; i++) {
-    const gap = times[i + 1].s - times[i].e;
-    if (gap > max) max = gap;
+
+  if (tasks.length === 0) return { available: true, noSchedule: true, minutes: null };
+
+  const lastEnd = tasks[tasks.length - 1].e;
+  if (nowMin >= lastEnd) return { available: true, noSchedule: false, shiftDone: true, minutes: null };
+
+  const inTask = tasks.some(t => nowMin >= t.s && nowMin < t.e);
+  let best = 0;
+
+  // Window from now to the next upcoming task (only while not currently driving).
+  if (!inTask) {
+    const upcoming = tasks.filter(t => t.s >= nowMin).map(t => t.s);
+    if (upcoming.length) best = Math.max(best, Math.min(...upcoming) - nowMin);
   }
-  return max;
+  // Largest gap between consecutive tasks that lies in the future.
+  for (let i = 0; i < tasks.length - 1; i++) {
+    if (tasks[i].e < nowMin) continue;
+    const gap = tasks[i + 1].s - tasks[i].e;
+    if (gap > best) best = gap;
+  }
+
+  return { available: best >= FREE_WINDOW_MIN, noSchedule: false, minutes: best };
 }
 
 // Parse pasted free text into bus numbers and classify each against the fleet.
@@ -459,6 +476,8 @@ router.get('/availability', requireAuth, async (req, res) => {
       : db.prepare("SELECT DISTINCT bus_number, operator FROM takalot WHERE status = 'פתוחה' AND (technician_id IS NULL OR technician_id = ?)").all(req.user.id);
 
     const availability = {};
+    const nowDate = new Date();
+    const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
     let next = 0;
     const CONCURRENCY = 10;
 
@@ -467,17 +486,16 @@ router.get('/availability', requireAuth, async (req, res) => {
         const { bus_number, operator } = rows[next++];
         try {
           const d = await getBusLiveDispatch(bus_number, operator || null);
-          const noSchedule = !d || !d.hasLiveDispatch || !Array.isArray(d.schedule) || d.schedule.length === 0;
-          const freeNow = d && d.availableMinutes != null ? d.availableMinutes : 0;
-          const gap = d ? maxScheduleGap(d.schedule) : 0;
-          const minutes = Math.max(freeNow, gap);
-          const available = noSchedule || (d && d.isShiftFinished) || minutes >= FREE_WINDOW_MIN;
+          const garage = (d && isInGarageZone(d.lat, d.lon)) || looksLikeGarage(d);
+          const fw = computeFreeWindow(d && d.schedule, nowMin);
           availability[bus_number] = {
-            available: Boolean(available),
-            noSchedule: Boolean(noSchedule),
-            minutes: noSchedule ? null : minutes,
+            available: Boolean(!garage && fw.available),
+            garage: Boolean(garage),
+            noSchedule: Boolean(fw.noSchedule),
+            shiftDone: Boolean(fw.shiftDone),
+            minutes: fw.minutes,
             station: d ? (d.targetStation || d.location || null) : null,
-            city: d ? (d.gpsCity || d.homeBranch || null) : null
+            city: garage ? 'מוסך' : (d ? (d.gpsCity || d.homeBranch || null) : null)
           };
         } catch {
           availability[bus_number] = { available: false };
