@@ -570,13 +570,19 @@ export default function TakalotView({ onStartTreatment }) {
                 נפתח {formatWhen(t.created_at)}{t.completed_at ? ` · בוצע ${formatWhen(t.completed_at)}` : ''}
               </div>
               {t.status === 'פתוחה' && (availFilter || byCity) && availability[t.bus_number] && (
-                availability[t.bus_number].available ? (
+                availability[t.bus_number].garage ? (
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1.5">
+                    <Wrench className="w-3.5 h-3.5 shrink-0" /> במוסך — בטיפול (לא זמין)
+                  </div>
+                ) : availability[t.bus_number].available ? (
                   <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-1.5 mt-1.5">
                     <Navigation className="w-3.5 h-3.5 shrink-0" />
                     <span>
                       {availability[t.bus_number].noSchedule
                         ? 'פנוי — אין סידור עבודה'
-                        : `הפסקה · ${Math.floor(availability[t.bus_number].minutes / 60)}ש׳${availability[t.bus_number].minutes % 60 ? ` ${availability[t.bus_number].minutes % 60}ד׳` : ''}`}
+                        : availability[t.bus_number].shiftDone
+                          ? 'פנוי — סיים משמרת'
+                          : `הפסקה · ${Math.floor(availability[t.bus_number].minutes / 60)}ש׳${availability[t.bus_number].minutes % 60 ? ` ${availability[t.bus_number].minutes % 60}ד׳` : ''}`}
                       {availability[t.bus_number].station ? ` · ${availability[t.bus_number].station}` : ''}
                       {availability[t.bus_number].city ? ` · ${availability[t.bus_number].city}` : ''}
                     </span>
