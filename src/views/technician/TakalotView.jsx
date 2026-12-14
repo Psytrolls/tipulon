@@ -50,6 +50,18 @@ function slotToLocalInput(hhmm) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
+// Group faults by operator (מפעיל) so the list is split per company
+// (דן באר שבע / דן בדרום / …) instead of one long mixed list.
+function groupByOperator(list) {
+  const map = new Map();
+  for (const t of list) {
+    const op = t.operator || 'ללא מפעיל';
+    if (!map.has(op)) map.set(op, []);
+    map.get(op).push(t);
+  }
+  return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], 'he'));
+}
+
 export default function TakalotView({ onStartTreatment }) {
   const [takalot, setTakalot] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -311,8 +323,18 @@ export default function TakalotView({ onStartTreatment }) {
           <h2 className="text-lg font-black text-slate-900">אין תקלות בקטגוריה זו</h2>
         </div>
       ) : (
-        <div className="space-y-3">
-          {filtered.map(t => {
+        <div className="space-y-5">
+          {groupByOperator(filtered).map(([operator, items]) => (
+            <div key={operator} className="space-y-3">
+              <div className="flex items-center gap-2 px-1">
+                <span className="flex items-center gap-1.5 text-sm font-black text-slate-700">
+                  <Bus className="w-4 h-4 text-emerald-600" />
+                  {operator}
+                </span>
+                <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">{items.length}</span>
+                <span className="flex-1 h-px bg-slate-200"></span>
+              </div>
+              {items.map(t => {
           const isPending = pending.includes(t.id);
           return (
             <div key={t.id} className={`bg-white rounded-2xl border shadow-sm p-4 ${t.severity === 'דחוף' && t.status !== 'בוצעה' ? 'border-rose-200 border-r-4 border-r-rose-500' : 'border-slate-200'}`}>
@@ -436,6 +458,8 @@ export default function TakalotView({ onStartTreatment }) {
             </div>
           );
           })}
+            </div>
+          ))}
         </div>
       )}
 
