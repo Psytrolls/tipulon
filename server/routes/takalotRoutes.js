@@ -4,11 +4,37 @@ import { requireAuth, requireAdmin } from '../auth.js';
 import { validateBusNumber } from '../validators.js';
 import { safeError } from '../utils/logger.js';
 import { sendToRole } from '../services/pushService.js';
+import { getBusLiveDispatch } from '../services/dispatchService.js';
 
 const router = express.Router();
 
 const VALID_SEVERITY = ['רגיל', 'דחוף'];
 const VALID_STATUS = ['פתוחה', 'מתוזמנת', 'בוצעה', 'בוטלה'];
+
+// A bus counts as "available for treatment now" if it has no active work
+// schedule, its shift is done, or it has a free window / break of ≥ this many
+// minutes (a long break = time to go treat it).
+const FREE_WINDOW_MIN = 120;
+
+function hhmmToMin(s) {
+  const [h, m] = String(s || '').split(':').map(Number);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+}
+
+// Biggest gap (minutes) between consecutive scheduled trips.
+function maxScheduleGap(schedule) {
+  if (!Array.isArray(schedule)) return 0;
+  const times = schedule
+    .map(w => ({ s: hhmmToMin(w.startTime), e: hhmmToMin(w.endTime) }))
+    .filter(w => w.s != null && w.e != null)
+    .sort((a, b) => a.s - b.s);
+  let max = 0;
+  for (let i = 0; i < times.length - 1; i++) {
+    const gap = times[i + 1].s - times[i].e;
+    if (gap > max) max = gap;
+  }
+  return max;
+}
 
 // Parse pasted free text into bus numbers and classify each against the fleet.
 // Returns { total, duplicates, invalid[], notFound[], found[{busNumber,operator}] }.
@@ -419,6 +445,52 @@ router.patch('/:id/edi', requireAuth, (req, res) => {
   } catch (err) {
     safeError('Update takala EDI status error:', err);
     res.status(500).json({ error: 'שגיאה בעדכון סטטוס אדי של התקלה' });
+  }
+});
+
+// GET /api/takalot/availability - For the open faults the user can see, check
+// live dispatch per bus and report which are free to treat now (no schedule,
+// shift finished, or a ≥2h break). Results are cached ~5 min in dispatchService.
+router.get('/availability', requireAuth, async (req, res) => {
+  try {
+    const isAdmin = req.user.role === 'admin';
+    const rows = isAdmin
+      ? db.prepare("SELECT DISTINCT bus_number, operator FROM takalot WHERE status = 'פתוחה'").all()
+      : db.prepare("SELECT DISTINCT bus_number, operator FROM takalot WHERE status = 'פתוחה' AND (technician_id IS NULL OR technician_id = ?)").all(req.user.id);
+
+    const availability = {};
+    let next = 0;
+    const CONCURRENCY = 10;
+
+    async function worker() {
+      while (next < rows.length) {
+        const { bus_number, operator } = rows[next++];
+        try {
+          const d = await getBusLiveDispatch(bus_number, operator || null);
+          const noSchedule = !d || !d.hasLiveDispatch || !Array.isArray(d.schedule) || d.schedule.length === 0;
+          const freeNow = d && d.availableMinutes != null ? d.availableMinutes : 0;
+          const gap = d ? maxScheduleGap(d.schedule) : 0;
+          const minutes = Math.max(freeNow, gap);
+          const available = noSchedule || (d && d.isShiftFinished) || minutes >= FREE_WINDOW_MIN;
+          availability[bus_number] = {
+            available: Boolean(available),
+            noSchedule: Boolean(noSchedule),
+            minutes: noSchedule ? null : minutes,
+            station: d ? (d.targetStation || d.location || null) : null,
+            city: d ? (d.gpsCity || d.homeBranch || null) : null
+          };
+        } catch {
+          availability[bus_number] = { available: false };
+        }
+      }
+    }
+
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, rows.length || 1) }, worker));
+    const count = Object.values(availability).filter(v => v.available).length;
+    res.json({ availability, count, checked: rows.length });
+  } catch (err) {
+    safeError('Availability check error:', err);
+    res.status(500).json({ error: 'שגיאה בבדיקת זמינות' });
   }
 });
 
