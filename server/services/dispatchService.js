@@ -1,5 +1,17 @@
 import { db } from '../db.js';
 import { getStationNameFromCoords } from './depotService.js';
+import { isInGarageZone, looksLikeGarage } from '../config/garageZones.js';
+
+// Persist a bus's "in garage" status from its live position. Only updates when we
+// have GPS (so we never clear a known status without evidence).
+function persistGarageStatus(busNumber, lat, lon, d) {
+  if (lat == null || lon == null) return;
+  const inGarage = (isInGarageZone(lat, lon) || looksLikeGarage(d)) ? 1 : 0;
+  try {
+    db.prepare("UPDATE buses SET in_garage = ?, garage_checked_at = datetime('now') WHERE bus_number = ?")
+      .run(inGarage, busNumber);
+  } catch (e) { /* ignore */ }
+}
 
 const cache = new Map();
 const CACHE_TTL_MS = 15 * 1000; // 15 seconds cache for live GPS
@@ -384,6 +396,7 @@ export async function getBusLiveDispatch(busNumber, requestedOperator = null) {
             timeBadgeType: gpsInfo.speed === 0 ? 'SUCCESS' : 'WARNING',
             timeVerdictText: gpsInfo.speed === 0 ? '🟢 עומד במקום (מהירות 0 קמ"ש) – פנוי לטיפול!' : `🟡 בנסיעה כעת במהירות ${gpsInfo.speed} קמ"ש`
           };
+          persistGarageStatus(cleanBusNumber, result.lat, result.lon, result);
           cache.set(cacheKey, { timestamp: now, data: result });
           return result;
         }
@@ -503,6 +516,7 @@ export async function getBusLiveDispatch(busNumber, requestedOperator = null) {
         `).run(result.location, result.lineDescription, result.statusLabel, cleanBusNumber);
       } catch (e) {}
 
+      persistGarageStatus(cleanBusNumber, result.lat, result.lon, result);
       cache.set(cacheKey, { timestamp: now, data: result });
       return result;
     } catch (e) {
@@ -537,4 +551,31 @@ export async function getBusLiveDispatch(busNumber, requestedOperator = null) {
 
   cache.set(cacheKey, { timestamp: now, data: fallback });
   return fallback;
+}
+
+// Periodically refresh "in garage" status for buses that have open/scheduled
+// faults, so the general list shows it without anyone tapping a filter.
+// Each getBusLiveDispatch call persists the garage flag (and warms the cache).
+async function refreshGarageStatuses() {
+  try {
+    const rows = db.prepare(
+      "SELECT DISTINCT bus_number, operator FROM takalot WHERE status IN ('פתוחה','מתוזמנת')"
+    ).all();
+    if (!rows.length) return;
+    let next = 0;
+    const CONCURRENCY = 6;
+    async function worker() {
+      while (next < rows.length) {
+        const r = rows[next++];
+        try { await getBusLiveDispatch(r.bus_number, r.operator || null); } catch (e) { /* ignore */ }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, rows.length) }, worker));
+  } catch (e) { /* ignore */ }
+}
+
+export function startGarageStatusCron() {
+  // Initial warm-up shortly after boot, then every ~2.5 hours.
+  setTimeout(() => { refreshGarageStatuses(); }, 30 * 1000);
+  setInterval(() => { refreshGarageStatuses(); }, 2.5 * 60 * 60 * 1000);
 }
