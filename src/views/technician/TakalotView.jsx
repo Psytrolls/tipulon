@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff } from 'lucide-react';
+import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff, ChevronDown } from 'lucide-react';
 import { enqueueComplete, pendingIds } from '../../utils/offlineQueue';
 
 const TABS = [
@@ -79,6 +79,13 @@ export default function TakalotView({ onStartTreatment }) {
   const [copiedId, setCopiedId] = useState(null);
   const [pending, setPending] = useState(pendingIds());
   const [opFilter, setOpFilter] = useState(null);
+  const [expanded, setExpanded] = useState(() => new Set());
+
+  const toggleExpand = (id) => setExpanded(prev => {
+    const next = new Set(prev);
+    next.has(id) ? next.delete(id) : next.add(id);
+    return next;
+  });
 
   const load = async () => {
     try {
@@ -373,6 +380,58 @@ export default function TakalotView({ onStartTreatment }) {
               {items.map(t => {
           const isPending = pending.includes(t.id);
           const notClosedEdi = t.status === 'בוצעה' && !t.is_edi_closed;
+
+          // Done faults render as a compact, tappable row (EDI-style list).
+          if (t.status === 'בוצעה') {
+            const isOpen = expanded.has(t.id);
+            const missingPrev = t.needs_preventive === 1;
+            const rowTint = missingPrev
+              ? 'bg-rose-50 border-rose-200'
+              : notClosedEdi
+                ? 'bg-amber-50/70 border-amber-200'
+                : 'bg-white border-slate-200';
+            return (
+              <div key={t.id} className={`rounded-lg border shadow-sm overflow-hidden ${rowTint}`}>
+                <button onClick={() => toggleExpand(t.id)} className="w-full text-right px-3 py-2.5 flex items-center gap-2">
+                  <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-sm font-black text-slate-900" dir="ltr">{t.bus_number}</span>
+                      {missingPrev && <span className="text-[10px] font-black text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded-full">חסר ט.מונע</span>}
+                      {notClosedEdi
+                        ? <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full">לא באדי</span>
+                        : <span className="text-[10px] font-black text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full">נסגר באדי</span>}
+                    </span>
+                    <span className="block text-xs text-slate-500 truncate mt-0.5">{t.product_name ? `${t.product_name} · ` : ''}{t.description}</span>
+                  </span>
+                  <span className="text-[10px] text-slate-400 shrink-0">{formatWhen(t.completed_at)}</span>
+                </button>
+
+                {isOpen && (
+                  <div className="px-3 pb-3 pt-1 border-t border-black/5 space-y-2">
+                    <div className="text-[11px] text-slate-500">נפתח {formatWhen(t.created_at)} · בוצע {formatWhen(t.completed_at)}</div>
+                    {t.resolution && (
+                      <div className="text-xs text-slate-700 bg-white/70 border border-slate-100 rounded-lg px-2.5 py-1.5">
+                        <span className="font-bold text-slate-500">בוצע: </span>{t.resolution}
+                      </div>
+                    )}
+                    {notClosedEdi && (
+                      <button onClick={() => toggleEdi(t, true)} disabled={actionLoading} className="w-full py-2 bg-slate-900 text-white text-[13px] font-bold rounded-lg disabled:opacity-50">סגור באדי</button>
+                    )}
+                    <button onClick={() => copyEdi(t)} className={`w-full py-2 rounded-lg text-[13px] font-bold flex items-center justify-center gap-1.5 border transition-colors ${copiedId === t.id ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
+                      {copiedId === t.id ? <><ClipboardCheck className="w-3.5 h-3.5" /> הועתק!</> : <><Copy className="w-3.5 h-3.5" /> העתק טקסט לאדי</>}
+                    </button>
+                    {missingPrev && onStartTreatment && (
+                      <button onClick={() => onStartTreatment(t.bus_number)} className="w-full py-2 bg-indigo-50 border border-indigo-200 text-indigo-800 text-[13px] font-bold rounded-lg flex items-center justify-center gap-1.5 hover:bg-indigo-100 transition-colors">
+                        <ClipboardList className="w-3.5 h-3.5" /> לא בוצע טיפול מונע — פתח
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
           return (
             <div key={t.id} className={`bg-white rounded-xl border shadow-sm p-3 ${t.severity === 'דחוף' && t.status !== 'בוצעה' ? 'border-rose-200 border-r-4 border-r-rose-500' : notClosedEdi ? 'border-amber-200 border-r-4 border-r-amber-400' : 'border-slate-200'}`}>
               <div className="flex items-center justify-between gap-2">
