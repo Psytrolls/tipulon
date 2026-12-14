@@ -505,6 +505,7 @@ export default function TakalotView({ onStartTreatment }) {
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-sm font-black text-slate-900" dir="ltr">{t.bus_number}</span>
+                      {t.in_garage === 1 && <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full">במוסך</span>}
                       {missingPrev && <span className="text-[10px] font-black text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded-full">חסר ט.מונע</span>}
                       {notClosedEdi
                         ? <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full">לא באדי</span>
@@ -548,6 +549,9 @@ export default function TakalotView({ onStartTreatment }) {
                   <span className="text-base font-black text-slate-900" dir="ltr">{t.bus_number}</span>
                 </span>
                 <span className="flex items-center gap-1.5 shrink-0">
+                  {t.in_garage === 1 && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-black text-amber-800 bg-amber-100 border border-amber-200 px-1.5 py-0.5 rounded-full"><Wrench className="w-2.5 h-2.5" /> במוסך</span>
+                  )}
                   {t.status !== 'בוצעה' && t.status !== 'בוטלה' && (
                     t.is_mine === 1
                       ? <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full"><Hand className="w-2.5 h-2.5" /> שלי</span>

@@ -208,6 +208,8 @@ export function initDatabase() {
   try { db.exec("ALTER TABLE buses ADD COLUMN last_known_location TEXT"); } catch (e) {}
   try { db.exec("ALTER TABLE buses ADD COLUMN work_plan TEXT"); } catch (e) {}
   try { db.exec("ALTER TABLE buses ADD COLUMN work_status TEXT"); } catch (e) {}
+  try { db.exec("ALTER TABLE buses ADD COLUMN in_garage INTEGER DEFAULT 0"); } catch (e) {}
+  try { db.exec("ALTER TABLE buses ADD COLUMN garage_checked_at DATETIME"); } catch (e) {}
 
   try { db.exec("ALTER TABLE reports ADD COLUMN operator TEXT DEFAULT 'דן באר שבע'"); } catch (e) {}
   try { db.exec("ALTER TABLE reports ADD COLUMN is_edi_closed INTEGER DEFAULT 0"); } catch (e) {}
