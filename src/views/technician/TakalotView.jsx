@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff, ChevronDown, Sparkles } from 'lucide-react';
+import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff, ChevronDown, BatteryCharging, Sparkles } from 'lucide-react';
 import { enqueueComplete, pendingIds } from '../../utils/offlineQueue';
 
 const TABS = [
@@ -580,6 +580,7 @@ export default function TakalotView({ onStartTreatment }) {
                     <span className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-sm font-black text-slate-900" dir="ltr">{t.bus_number}</span>
                       {t.in_garage === 1 && <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full">במוסך</span>}
+                      {t.in_garage !== 1 && t.in_charging === 1 && <span className="text-[10px] font-black text-sky-700 bg-sky-100 px-1.5 py-0.5 rounded-full">בטעינה</span>}
                       {missingPrev && <span className="text-[10px] font-black text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded-full">חסר ט.מונע</span>}
                       {notClosedEdi
                         ? <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full">לא באדי</span>
@@ -626,6 +627,9 @@ export default function TakalotView({ onStartTreatment }) {
                   {t.in_garage === 1 && (
                     <span className="inline-flex items-center gap-1 text-[10px] font-black text-amber-800 bg-amber-100 border border-amber-200 px-1.5 py-0.5 rounded-full"><Wrench className="w-2.5 h-2.5" /> במוסך</span>
                   )}
+                  {t.in_garage !== 1 && t.in_charging === 1 && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-black text-sky-700 bg-sky-100 border border-sky-200 px-1.5 py-0.5 rounded-full"><BatteryCharging className="w-2.5 h-2.5" /> בטעינה</span>
+                  )}
                   {t.status !== 'בוצעה' && t.status !== 'בוטלה' && (
                     t.is_mine === 1
                       ? <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full"><Hand className="w-2.5 h-2.5" /> שלי</span>
@@ -651,6 +655,15 @@ export default function TakalotView({ onStartTreatment }) {
                 availability[t.bus_number].garage ? (
                   <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1.5">
                     <Wrench className="w-3.5 h-3.5 shrink-0" /> במוסך — בטיפול (לא זמין)
+                  </div>
+                ) : availability[t.bus_number].charging ? (
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5 mt-1.5">
+                    <BatteryCharging className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      בטעינה — פנוי לטיפול
+                      {availability[t.bus_number].station ? ` · ${availability[t.bus_number].station}` : ''}
+                      {availability[t.bus_number].city ? ` · ${availability[t.bus_number].city}` : ''}
+                    </span>
                   </div>
                 ) : availability[t.bus_number].available ? (
                   <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-1.5 mt-1.5">

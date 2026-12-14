@@ -1,15 +1,16 @@
 import { db } from '../db.js';
 import { getStationNameFromCoords } from './depotService.js';
-import { isInGarageZone, looksLikeGarage } from '../config/garageZones.js';
+import { isInGarageZone, isInChargingZone, looksLikeGarage } from '../config/garageZones.js';
 
-// Persist a bus's "in garage" status from its live position. Only updates when we
-// have GPS (so we never clear a known status without evidence).
+// Persist a bus's garage / charging status from its live position. Only updates
+// when we have GPS (so we never clear a known status without evidence).
 function persistGarageStatus(busNumber, lat, lon, d) {
   if (lat == null || lon == null) return;
   const inGarage = (isInGarageZone(lat, lon) || looksLikeGarage(d)) ? 1 : 0;
+  const inCharging = (!inGarage && isInChargingZone(lat, lon)) ? 1 : 0;
   try {
-    db.prepare("UPDATE buses SET in_garage = ?, garage_checked_at = datetime('now') WHERE bus_number = ?")
-      .run(inGarage, busNumber);
+    db.prepare("UPDATE buses SET in_garage = ?, in_charging = ?, garage_checked_at = datetime('now') WHERE bus_number = ?")
+      .run(inGarage, inCharging, busNumber);
   } catch (e) { /* ignore */ }
 }
 
