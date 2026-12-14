@@ -81,6 +81,40 @@ export default function TakalotView({ onStartTreatment }) {
   const [pending, setPending] = useState(pendingIds());
   const [opFilter, setOpFilter] = useState(null);
   const [expanded, setExpanded] = useState(() => new Set());
+  const [availFilter, setAvailFilter] = useState(false);
+  const [availability, setAvailability] = useState({});
+  const [availLoading, setAvailLoading] = useState(false);
+  const [byCity, setByCity] = useState(false);
+  const [cityFilter, setCityFilter] = useState(null);
+
+  // Shared live-availability load (powers both "free now" and "by city").
+  const loadAvailability = async () => {
+    if (Object.keys(availability).length > 0) return true;
+    setAvailLoading(true);
+    try {
+      const res = await fetch('/api/takalot/availability');
+      if (res.ok) {
+        const data = await res.json();
+        setAvailability(data.availability || {});
+        return true;
+      }
+    } catch (err) {
+      console.error('availability error:', err);
+    } finally {
+      setAvailLoading(false);
+    }
+    return false;
+  };
+
+  const toggleAvailFilter = async () => {
+    if (availFilter) { setAvailFilter(false); return; }
+    if (await loadAvailability()) setAvailFilter(true);
+  };
+
+  const toggleByCity = async () => {
+    if (byCity) { setByCity(false); setCityFilter(null); return; }
+    if (await loadAvailability()) setByCity(true);
+  };
 
   const toggleExpand = (id) => setExpanded(prev => {
     const next = new Set(prev);
@@ -310,7 +344,24 @@ export default function TakalotView({ onStartTreatment }) {
   const statusFiltered = takalot.filter(t => t.status === tab);
   const operators = [...new Set(statusFiltered.map(t => t.operator || 'ללא מפעיל'))].sort((a, b) => a.localeCompare(b, 'he'));
   const activeOp = opFilter && operators.includes(opFilter) ? opFilter : null;
-  let filtered = activeOp ? statusFiltered.filter(t => (t.operator || 'ללא מפעיל') === activeOp) : statusFiltered;
+  const opScoped = activeOp ? statusFiltered.filter(t => (t.operator || 'ללא מפעיל') === activeOp) : statusFiltered;
+  let filtered = opScoped;
+  // "Free now" filter (open tab): only buses with no schedule / a long break.
+  if (availFilter && tab === 'פתוחה') {
+    filtered = filtered.filter(t => availability[t.bus_number]?.available);
+  }
+  // "By city" filter (open tab): only buses whose live city matches.
+  if (cityFilter && tab === 'פתוחה') {
+    filtered = filtered.filter(t => (availability[t.bus_number]?.city || 'ללא עיר') === cityFilter);
+  }
+  // City groups (counts) for the chip row, from the operator-scoped open list.
+  const cityGroups = byCity && tab === 'פתוחה'
+    ? Object.entries(opScoped.reduce((acc, t) => {
+        const c = availability[t.bus_number]?.city || 'ללא עיר';
+        acc[c] = (acc[c] || 0) + 1;
+        return acc;
+      }, {})).sort((a, b) => b[1] - a[1])
+    : [];
   // In the "done" tab, surface faults not yet closed in EDI at the top.
   if (tab === 'בוצעה') {
     filtered = [...filtered].sort((a, b) => {
@@ -341,7 +392,7 @@ export default function TakalotView({ onStartTreatment }) {
         {TABS.map(t => (
           <button
             key={t.id}
-            onClick={() => { setTab(t.id); setOpFilter(null); }}
+            onClick={() => { setTab(t.id); setOpFilter(null); setAvailFilter(false); setByCity(false); setCityFilter(null); }}
             className={`px-4 py-2 rounded-full text-sm font-bold transition-colors ${tab === t.id ? 'bg-emerald-700 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
           >
             {t.label} {counts[t.id] > 0 && <span className={tab === t.id ? 'opacity-90' : 'text-slate-400'}>· {counts[t.id]}</span>}
@@ -366,6 +417,50 @@ export default function TakalotView({ onStartTreatment }) {
               <Bus className="w-3.5 h-3.5" /> {op} · {opCount(op)}
             </button>
           ))}
+        </div>
+      )}
+
+      {tab === 'פתוחה' && statusFiltered.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={toggleAvailFilter}
+              disabled={availLoading}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-bold transition-colors disabled:opacity-60 ${availFilter ? 'bg-emerald-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}`}
+            >
+              {availLoading
+                ? <><span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin"></span> בודק…</>
+                : <><Navigation className="w-3.5 h-3.5" /> פנויים עכשיו{availFilter ? ` · ${filtered.length}` : ''}</>}
+            </button>
+            <button
+              onClick={toggleByCity}
+              disabled={availLoading}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-bold transition-colors disabled:opacity-60 ${byCity ? 'bg-slate-900 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}`}
+            >
+              <MapPin className="w-3.5 h-3.5" /> לפי עיר
+            </button>
+            {availFilter && <span className="text-[11px] text-slate-500">ללא סידור / הפסקה 2+ שעות</span>}
+          </div>
+
+          {byCity && cityGroups.length > 0 && (
+            <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+              <button
+                onClick={() => setCityFilter(null)}
+                className={`whitespace-nowrap px-3 py-1.5 rounded-full text-[13px] font-bold transition-colors ${!cityFilter ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+              >
+                הכל · {opScoped.length}
+              </button>
+              {cityGroups.map(([city, n]) => (
+                <button
+                  key={city}
+                  onClick={() => setCityFilter(city)}
+                  className={`whitespace-nowrap px-3 py-1.5 rounded-full text-[13px] font-bold transition-colors flex items-center gap-1.5 ${cityFilter === city ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                >
+                  <MapPin className="w-3.5 h-3.5" /> {city} · {n}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -474,6 +569,28 @@ export default function TakalotView({ onStartTreatment }) {
               <div className="text-[10px] text-slate-400 mt-1">
                 נפתח {formatWhen(t.created_at)}{t.completed_at ? ` · בוצע ${formatWhen(t.completed_at)}` : ''}
               </div>
+              {t.status === 'פתוחה' && (availFilter || byCity) && availability[t.bus_number] && (
+                availability[t.bus_number].available ? (
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-1.5 mt-1.5">
+                    <Navigation className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {availability[t.bus_number].noSchedule
+                        ? 'פנוי — אין סידור עבודה'
+                        : `הפסקה · ${Math.floor(availability[t.bus_number].minutes / 60)}ש׳${availability[t.bus_number].minutes % 60 ? ` ${availability[t.bus_number].minutes % 60}ד׳` : ''}`}
+                      {availability[t.bus_number].station ? ` · ${availability[t.bus_number].station}` : ''}
+                      {availability[t.bus_number].city ? ` · ${availability[t.bus_number].city}` : ''}
+                    </span>
+                  </div>
+                ) : (byCity && (availability[t.bus_number].city || availability[t.bus_number].station)) ? (
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5 mt-1.5">
+                    <MapPin className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {availability[t.bus_number].city || ''}
+                      {availability[t.bus_number].station ? `${availability[t.bus_number].city ? ' · ' : ''}${availability[t.bus_number].station}` : ''}
+                    </span>
+                  </div>
+                ) : null
+              )}
               {t.resolution && (
                 <div className="mt-1.5 text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5">
                   <span className="font-bold text-slate-500">בוצע: </span>{t.resolution}
