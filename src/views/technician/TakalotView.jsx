@@ -5,6 +5,7 @@ import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, Refre
 const EDI_URL = 'https://edisbob.symcors.com:9040/newCall';
 import { enqueueComplete, pendingIds } from '../../utils/offlineQueue';
 import { useAuth } from '../../context/AuthContext';
+import { parseServerDate } from '../../utils/dates';
 
 const TABS = [
   { id: 'פתוחה', label: 'לטיפול' },
@@ -18,14 +19,12 @@ function severityPill(sev) {
 }
 
 function formatWhen(iso) {
-  if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleString('he-IL', {
-      weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
-    });
-  } catch {
-    return iso;
-  }
+  const d = parseServerDate(iso);
+  if (!d) return '';
+  return d.toLocaleString('he-IL', {
+    timeZone: 'Asia/Jerusalem',
+    weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+  });
 }
 
 function toMins(hhmm) {

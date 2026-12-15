@@ -546,8 +546,14 @@ router.get('/export/excel', requireAdmin, async (req, res) => {
 
     const fmt = (iso) => {
       if (!iso) return '';
-      try { return new Date(iso).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
-      catch { return iso; }
+      // SQLite CURRENT_TIMESTAMP is UTC but has no zone marker; mark it so it
+      // isn't read as local. ISO values with Z/offset are left as-is.
+      let s = String(iso).trim();
+      const hasZone = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(s);
+      if (!hasZone && s.includes(' ')) s = s.replace(' ', 'T') + 'Z';
+      const d = new Date(s);
+      if (isNaN(d.getTime())) return iso;
+      return d.toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     };
 
     const workbook = new ExcelJS.Workbook();

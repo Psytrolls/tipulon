@@ -1,13 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { History, Bus, Wrench, Search, Check, XCircle, Calendar } from 'lucide-react';
+import { parseServerDate } from '../../utils/dates';
 
 function fmt(iso) {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return iso;
-  }
+  const d = parseServerDate(iso);
+  if (!d) return '—';
+  return d.toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 export default function TakalotHistoryView() {
