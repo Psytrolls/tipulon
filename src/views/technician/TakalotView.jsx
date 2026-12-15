@@ -397,7 +397,7 @@ export default function TakalotView({ onStartTreatment }) {
   const q = search.trim();
   const statusFiltered = takalot.filter(t =>
     t.status === tab &&
-    (!q || String(t.bus_number).includes(q) || (t.description || '').includes(q) || (t.product_name || '').includes(q))
+    (!q || String(t.bus_number).includes(q) || String(t.short_number || '').includes(q) || (t.description || '').includes(q) || (t.product_name || '').includes(q))
   );
   const operators = [...new Set(statusFiltered.map(t => t.operator || 'ללא מפעיל'))].sort((a, b) => a.localeCompare(b, 'he'));
   const activeOp = opFilter && operators.includes(opFilter) ? opFilter : null;
@@ -490,7 +490,7 @@ export default function TakalotView({ onStartTreatment }) {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           inputMode="numeric"
-          placeholder="חיפוש לפי מספר אוטובוס / תיאור…"
+          placeholder="חיפוש לפי מספר מלא/קצר / תיאור…"
           className="flex-1 bg-transparent border-none outline-none text-sm"
         />
         {search && (
@@ -639,6 +639,7 @@ export default function TakalotView({ onStartTreatment }) {
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-sm font-black text-slate-900" dir="ltr">{t.bus_number}</span>
+                      {t.short_number && <span className="text-[10px] font-black text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-md" dir="ltr" title="מספר קצר">{t.short_number}</span>}
                       {t.in_garage === 1 && <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full">במוסך</span>}
                       {t.in_garage !== 1 && t.in_charging === 1 && <span className="text-[10px] font-black text-sky-700 bg-sky-100 px-1.5 py-0.5 rounded-full">בטעינה</span>}
                       {missingPrev && <span className="text-[10px] font-black text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded-full">חסר ט.מונע</span>}
@@ -687,6 +688,7 @@ export default function TakalotView({ onStartTreatment }) {
                 <span className="flex items-center gap-1.5 min-w-0">
                   <Bus className="w-4 h-4 text-slate-400 shrink-0" />
                   <span className="text-base font-black text-slate-900" dir="ltr">{t.bus_number}</span>
+                  {t.short_number && <span className="text-[10px] font-black text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-md" dir="ltr" title="מספר קצר">{t.short_number}</span>}
                 </span>
                 <span className="flex items-center gap-1.5 shrink-0">
                   {t.in_garage === 1 && (
