@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff, ChevronDown, BatteryCharging, Sparkles, Search, Download } from 'lucide-react';
+import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff, ChevronDown, BatteryCharging, Sparkles, Search, Download, ExternalLink } from 'lucide-react';
+
+// EDI app — "new call" page the technician opens to close a fault.
+const EDI_URL = 'https://edisbob.symcors.com:9040/newCall';
 import { enqueueComplete, pendingIds } from '../../utils/offlineQueue';
 import { useAuth } from '../../context/AuthContext';
 
@@ -795,9 +798,14 @@ export default function TakalotView({ onStartTreatment }) {
                         <button onClick={() => toggleEdi(t, true)} disabled={actionLoading} className="py-1.5 px-2.5 bg-slate-900 text-white text-[11px] font-bold rounded-lg disabled:opacity-50">סגור באדי</button>
                       </div>
                     )}
-                    <button onClick={() => copyEdi(t)} className={`w-full py-2 rounded-lg text-[13px] font-bold flex items-center justify-center gap-1.5 border transition-colors ${copiedId === t.id ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
-                      {copiedId === t.id ? <><ClipboardCheck className="w-3.5 h-3.5" /> הועתק!</> : <><Copy className="w-3.5 h-3.5" /> העתק טקסט לאדי</>}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => copyEdi(t)} className={`flex-1 py-2 rounded-lg text-[13px] font-bold flex items-center justify-center gap-1.5 border transition-colors ${copiedId === t.id ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
+                        {copiedId === t.id ? <><ClipboardCheck className="w-3.5 h-3.5" /> הועתק!</> : <><Copy className="w-3.5 h-3.5" /> העתק טקסט</>}
+                      </button>
+                      <a href={EDI_URL} target="_blank" rel="noopener noreferrer" className="flex-1 py-2 rounded-lg text-[13px] font-bold flex items-center justify-center gap-1.5 bg-slate-900 text-white hover:bg-slate-800 transition-colors">
+                        <ExternalLink className="w-3.5 h-3.5" /> פתח באדי
+                      </a>
+                    </div>
                   </div>
                 )}
               </div>
