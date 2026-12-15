@@ -721,25 +721,35 @@ export default function TakalotView({ onStartTreatment }) {
                   <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1.5">
                     <Wrench className="w-3.5 h-3.5 shrink-0" /> במוסך — בטיפול (לא זמין)
                   </div>
-                ) : availability[t.bus_number].charging ? (
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5 mt-1.5">
+                ) : availability[t.bus_number].available ? (
+                  availability[t.bus_number].charging ? (
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5 mt-1.5">
+                      <BatteryCharging className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        בטעינה — פנוי לטיפול
+                        {availability[t.bus_number].station ? ` · ${availability[t.bus_number].station}` : ''}
+                        {availability[t.bus_number].city ? ` · ${availability[t.bus_number].city}` : ''}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-1.5 mt-1.5">
+                      <Navigation className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {availability[t.bus_number].noSchedule
+                          ? 'פנוי — אין סידור עבודה'
+                          : availability[t.bus_number].shiftDone
+                            ? 'פנוי — סיים משמרת'
+                            : `הפסקה · ${Math.floor(availability[t.bus_number].minutes / 60)}ש׳${availability[t.bus_number].minutes % 60 ? ` ${availability[t.bus_number].minutes % 60}ד׳` : ''}`}
+                        {availability[t.bus_number].station ? ` · ${availability[t.bus_number].station}` : ''}
+                        {availability[t.bus_number].city ? ` · ${availability[t.bus_number].city}` : ''}
+                      </span>
+                    </div>
+                  )
+                ) : availability[t.bus_number].charging && byCity ? (
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 mt-1.5">
                     <BatteryCharging className="w-3.5 h-3.5 shrink-0" />
                     <span>
-                      בטעינה — פנוי לטיפול
-                      {availability[t.bus_number].station ? ` · ${availability[t.bus_number].station}` : ''}
-                      {availability[t.bus_number].city ? ` · ${availability[t.bus_number].city}` : ''}
-                    </span>
-                  </div>
-                ) : availability[t.bus_number].available ? (
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-1.5 mt-1.5">
-                    <Navigation className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {availability[t.bus_number].noSchedule
-                        ? 'פנוי — אין סידור עבודה'
-                        : availability[t.bus_number].shiftDone
-                          ? 'פנוי — סיים משמרת'
-                          : `הפסקה · ${Math.floor(availability[t.bus_number].minutes / 60)}ש׳${availability[t.bus_number].minutes % 60 ? ` ${availability[t.bus_number].minutes % 60}ד׳` : ''}`}
-                      {availability[t.bus_number].station ? ` · ${availability[t.bus_number].station}` : ''}
+                      בטעינה · בעבודה כעת
                       {availability[t.bus_number].city ? ` · ${availability[t.bus_number].city}` : ''}
                     </span>
                   </div>
@@ -918,7 +928,18 @@ export default function TakalotView({ onStartTreatment }) {
                 {dispatchLoading ? (
                   <div className="py-6 flex justify-center"><div className="w-6 h-6 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin"></div></div>
                 ) : (!dispatch || !dispatch.schedule || dispatch.schedule.length === 0) ? (
-                  <div className="text-xs text-slate-500 py-2">אין סידור עבודה זמין כרגע לאוטובוס זה. ניתן לבחור זמן ידני למטה.</div>
+                  <div className="py-2 space-y-1.5">
+                    <div className="text-xs text-slate-500">אין סידור עבודה זמין כרגע לאוטובוס זה. ניתן לבחור זמן ידני למטה.</div>
+                    {dispatch && (dispatch.targetStation || dispatch.location || dispatch.gpsCity || dispatch.homeBranch) && (
+                      <div className="flex items-center gap-1.5 text-[13px] font-bold text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>
+                          חונה ב: {dispatch.targetStation || dispatch.location || '—'}
+                          {(dispatch.gpsCity || dispatch.homeBranch) && (dispatch.gpsCity || dispatch.homeBranch) !== (dispatch.targetStation || dispatch.location) ? ` · ${dispatch.gpsCity || dispatch.homeBranch}` : ''}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <div className="space-y-1.5">
                     {dispatch.schedule.map((task, i) => {
