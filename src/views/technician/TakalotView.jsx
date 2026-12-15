@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff, ChevronDown, BatteryCharging, Sparkles } from 'lucide-react';
+import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff, ChevronDown, BatteryCharging, Sparkles, Search, Download } from 'lucide-react';
 import { enqueueComplete, pendingIds } from '../../utils/offlineQueue';
+import { useAuth } from '../../context/AuthContext';
 
 const TABS = [
   { id: 'פתוחה', label: 'לטיפול' },
@@ -63,9 +64,13 @@ function groupByOperator(list) {
 }
 
 export default function TakalotView({ onStartTreatment }) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [takalot, setTakalot] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('פתוחה');
+  const [search, setSearch] = useState('');
+  const [exporting, setExporting] = useState(false);
   const [scheduling, setScheduling] = useState(null);
   const [locating, setLocating] = useState(null);
   const [schedAt, setSchedAt] = useState('');
@@ -158,6 +163,28 @@ export default function TakalotView({ onStartTreatment }) {
       console.error('Failed to load takalot:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Admin: download the current tab's faults as a styled Excel file.
+  const exportExcel = async () => {
+    setExporting(true);
+    try {
+      const res = await fetch(`/api/takalot/export/excel?status=${encodeURIComponent(tab)}`);
+      if (!res.ok) throw new Error('export failed');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `takalot_${tab}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Export error:', err);
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -365,7 +392,11 @@ export default function TakalotView({ onStartTreatment }) {
     'מתוזמנת': takalot.filter(t => t.status === 'מתוזמנת').length,
     'בוצעה': takalot.filter(t => t.status === 'בוצעה').length
   };
-  const statusFiltered = takalot.filter(t => t.status === tab);
+  const q = search.trim();
+  const statusFiltered = takalot.filter(t =>
+    t.status === tab &&
+    (!q || String(t.bus_number).includes(q) || (t.description || '').includes(q) || (t.product_name || '').includes(q))
+  );
   const operators = [...new Set(statusFiltered.map(t => t.operator || 'ללא מפעיל'))].sort((a, b) => a.localeCompare(b, 'he'));
   const activeOp = opFilter && operators.includes(opFilter) ? opFilter : null;
   const opScoped = activeOp ? statusFiltered.filter(t => (t.operator || 'ללא מפעיל') === activeOp) : statusFiltered;
@@ -433,9 +464,33 @@ export default function TakalotView({ onStartTreatment }) {
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">נפתחו ע״י המנהל · קבע זמן לפי סידור העבודה</p>
         </div>
-        <button onClick={load} className="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 transition-colors flex items-center gap-1.5 text-xs font-bold">
-          <RefreshCw className="w-4 h-4" /><span className="hidden sm:inline">רענן</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {isAdmin && (
+            <button onClick={exportExcel} disabled={exporting} className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors flex items-center gap-1.5 text-xs font-bold disabled:opacity-60">
+              {exporting
+                ? <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></span>
+                : <Download className="w-4 h-4" />}
+              <span className="hidden sm:inline">אקסל</span>
+            </button>
+          )}
+          <button onClick={load} className="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 transition-colors flex items-center gap-1.5 text-xs font-bold">
+            <RefreshCw className="w-4 h-4" /><span className="hidden sm:inline">רענן</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-sm">
+        <Search className="w-4 h-4 text-slate-400 shrink-0" />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          inputMode="numeric"
+          placeholder="חיפוש לפי מספר אוטובוס / תיאור…"
+          className="flex-1 bg-transparent border-none outline-none text-sm"
+        />
+        {search && (
+          <button onClick={() => setSearch('')} className="text-slate-400 hover:text-slate-600 text-xs font-bold">נקה</button>
+        )}
       </div>
 
       <div className="flex gap-2">
