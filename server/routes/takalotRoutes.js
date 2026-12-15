@@ -496,8 +496,9 @@ router.get('/availability', requireAuth, async (req, res) => {
           const garage = !charging && ((d && isInGarageZone(d.lat, d.lon)) || looksLikeGarage(d));
           const fw = computeFreeWindow(d && d.schedule, nowMin);
           availability[bus_number] = {
-            // A charging bus is parked at the charger → treat it as available.
-            available: Boolean(!garage && (charging || fw.available)),
+            // Availability is decided by the schedule (a bus can be at the charger
+            // but still have an active task now = working). Charging is only a flag.
+            available: Boolean(!garage && fw.available),
             garage: Boolean(garage),
             charging: Boolean(charging),
             noSchedule: Boolean(fw.noSchedule),
