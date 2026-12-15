@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tipulon-cache-v12';
+const CACHE_NAME = 'tipulon-cache-v13';
 const API_CACHE = 'tipulon-api-v1';
 const STATIC_ASSETS = [
   '/',
