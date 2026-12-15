@@ -1,4 +1,5 @@
 import express from 'express';
+import ExcelJS from 'exceljs';
 import { db, logAudit } from '../db.js';
 import { requireAuth, requireAdmin } from '../auth.js';
 import { validateBusNumber } from '../validators.js';
@@ -517,6 +518,118 @@ router.get('/availability', requireAuth, async (req, res) => {
   } catch (err) {
     safeError('Availability check error:', err);
     res.status(500).json({ error: 'שגיאה בבדיקת זמינות' });
+  }
+});
+
+// GET /api/takalot/export/excel - Admin export of proactive faults to a styled,
+// RTL Excel file. Optional ?status= filters to one status (else all).
+router.get('/export/excel', requireAdmin, async (req, res) => {
+  try {
+    const statusFilter = req.query.status;
+    const where = [];
+    const params = [];
+    if (statusFilter && VALID_STATUS.includes(statusFilter)) {
+      where.push('t.status = ?');
+      params.push(statusFilter);
+    }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+    const rows = db.prepare(`
+      SELECT t.*, u.full_name AS technician_name
+      FROM takalot t
+      LEFT JOIN users u ON u.id = t.technician_id
+      ${whereSql}
+      ORDER BY
+        CASE t.status WHEN 'פתוחה' THEN 0 WHEN 'מתוזמנת' THEN 1 WHEN 'בוצעה' THEN 2 ELSE 3 END,
+        t.created_at DESC
+    `).all(...params);
+
+    const fmt = (iso) => {
+      if (!iso) return '';
+      try { return new Date(iso).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+      catch { return iso; }
+    };
+
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'טיפולון';
+    workbook.created = new Date();
+    const worksheet = workbook.addWorksheet('תקלות יזומות', { views: [{ rightToLeft: true }] });
+
+    worksheet.columns = [
+      { header: 'מפעיל', key: 'operator', width: 16 },
+      { header: 'מספר אוטובוס', key: 'bus_number', width: 16 },
+      { header: 'מכשיר', key: 'product_name', width: 18 },
+      { header: 'תיאור התקלה', key: 'description', width: 30 },
+      { header: 'דחיפות', key: 'severity', width: 10 },
+      { header: 'סטטוס', key: 'status', width: 12 },
+      { header: 'נפתח', key: 'created_at', width: 18 },
+      { header: 'מתוזמן ל', key: 'scheduled_at', width: 18 },
+      { header: 'מיקום', key: 'scheduled_location', width: 20 },
+      { header: 'בוצע', key: 'completed_at', width: 18 },
+      { header: 'מה בוצע', key: 'resolution', width: 32 },
+      { header: 'סגור באדי', key: 'edi', width: 12 },
+      { header: 'טכנאי', key: 'technician_name', width: 16 }
+    ];
+
+    const headerRow = worksheet.getRow(1);
+    headerRow.height = 28;
+    headerRow.eachCell((cell) => {
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF15803D' } };
+      cell.font = { name: 'Segoe UI', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    });
+
+    rows.forEach((r, index) => {
+      const row = worksheet.addRow({
+        operator: r.operator || '',
+        bus_number: r.bus_number,
+        product_name: r.product_name || '',
+        description: r.description || '',
+        severity: r.severity || '',
+        status: r.status || '',
+        created_at: fmt(r.created_at),
+        scheduled_at: fmt(r.scheduled_at),
+        scheduled_location: r.scheduled_location || '',
+        completed_at: fmt(r.completed_at),
+        resolution: r.resolution || '',
+        edi: r.status === 'בוצעה' ? (r.is_edi_closed ? 'כן' : 'לא') : '',
+        technician_name: r.technician_name || ''
+      });
+      const bg = index % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+      row.eachCell((cell, colNumber) => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
+        cell.font = { name: 'Segoe UI', size: 10, bold: colNumber === 2 };
+        cell.alignment = { vertical: 'middle', horizontal: (colNumber === 2 || colNumber === 5 || colNumber === 6 || colNumber === 12) ? 'center' : 'right', wrapText: true };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+        };
+        if (colNumber === 5 && r.severity === 'דחוף') {
+          cell.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFBE123C' } };
+        }
+      });
+    });
+
+    if (rows.length > 0) {
+      worksheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: rows.length + 1, column: 13 } };
+    }
+
+    const date = new Date().toISOString().slice(0, 10);
+    const filenameAscii = `tipulon_takalot_${date}.xlsx`;
+    const filenameUtf8 = `תקלות_יזומות_${date}.xlsx`;
+    const buffer = await workbook.xlsx.writeBuffer();
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${filenameAscii}"; filename*=UTF-8''${encodeURIComponent(filenameUtf8)}`);
+    res.setHeader('Content-Length', buffer.length);
+    res.send(Buffer.from(buffer));
+
+    logAudit(req.user.id, req.user.fullName, 'ייצוא תקלות יזומות לאקסל', 'תקלה יזומה', null, `יוצאו ${rows.length} תקלות${statusFilter ? ` (${statusFilter})` : ''}`);
+  } catch (err) {
+    safeError('Takalot export error:', err);
+    res.status(500).json({ error: 'שגיאה בייצוא לאקסל' });
   }
 });
 
