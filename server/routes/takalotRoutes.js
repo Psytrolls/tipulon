@@ -219,6 +219,7 @@ router.get('/', requireAuth, (req, res) => {
         (CASE WHEN t.technician_id = ? THEN 1 ELSE 0 END) AS is_mine,
         COALESCE(b.in_garage, 0) AS in_garage,
         COALESCE(b.in_charging, 0) AS in_charging,
+        b.short_number AS short_number,
         CASE
           WHEN b.bus_number IS NULL THEN 0
           WHEN b.status IN ('הטיפול הושלם','טיפול בתוקף')
