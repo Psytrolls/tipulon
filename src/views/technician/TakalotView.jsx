@@ -467,6 +467,9 @@ export default function TakalotView({ onStartTreatment }) {
           <p className="text-xs sm:text-sm text-slate-500 mt-1">נפתחו ע״י המנהל · קבע זמן לפי סידור העבודה</p>
         </div>
         <div className="flex items-center gap-2">
+          <a href={EDI_URL} target="_blank" rel="noopener noreferrer" className="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white transition-colors flex items-center gap-1.5 text-xs font-bold">
+            <ExternalLink className="w-4 h-4" /><span className="hidden sm:inline">פתח אדי</span>
+          </a>
           {isAdmin && (
             <button onClick={exportExcel} disabled={exporting} className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors flex items-center gap-1.5 text-xs font-bold disabled:opacity-60">
               {exporting
