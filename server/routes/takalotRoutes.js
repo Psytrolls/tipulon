@@ -67,8 +67,11 @@ function classifyBusNumbers(rawText) {
   const invalid = [];
   const notFound = [];
   const found = [];
+  const alreadyOpen = [];
 
   const busStmt = db.prepare('SELECT bus_number, operator FROM buses WHERE bus_number = ?');
+  // A bus "already has an open fault" if any takala for it is not done/cancelled.
+  const openStmt = db.prepare("SELECT 1 FROM takalot WHERE bus_number = ? AND status NOT IN ('בוצעה','בוטלה') LIMIT 1");
 
   for (const token of rawTokens) {
     if (seen.has(token)) { duplicates++; continue; }
@@ -80,9 +83,10 @@ function classifyBusNumbers(rawText) {
     if (!bus) { notFound.push(token); continue; }
 
     found.push({ busNumber: token, operator: bus.operator || 'דן באר שבע' });
+    if (openStmt.get(token)) alreadyOpen.push(token);
   }
 
-  return { total: rawTokens.length, duplicates, invalid, notFound, found };
+  return { total: rawTokens.length, duplicates, invalid, notFound, found, alreadyOpen };
 }
 
 // POST /api/takalot/bulk - Admin opens proactive faults for many buses at once.
@@ -167,14 +171,15 @@ router.post('/bulk', requireAdmin, (req, res) => {
 // POST /api/takalot/validate - Live check of pasted numbers against the fleet (no insert).
 router.post('/validate', requireAdmin, (req, res) => {
   try {
-    const { total, duplicates, invalid, notFound, found } = classifyBusNumbers(req.body && req.body.busNumbers);
+    const { total, duplicates, invalid, notFound, found, alreadyOpen } = classifyBusNumbers(req.body && req.body.busNumbers);
     res.json({
       total,
       duplicatesRemoved: duplicates,
       foundCount: found.length,
       found: found.map(f => f.busNumber),
       notFound,
-      invalid
+      invalid,
+      alreadyOpen
     });
   } catch (err) {
     safeError('Validate bus numbers error:', err);

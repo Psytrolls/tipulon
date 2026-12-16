@@ -43,6 +43,18 @@ export default function OpenTakalotView() {
 
   const submit = async () => {
     if (!description.trim() || !check || check.foundCount === 0) return;
+
+    // Warn when some of the buses already have an open (not done/cancelled) fault.
+    const openList = check.alreadyOpen || [];
+    if (openList.length > 0) {
+      const sample = openList.slice(0, 15).join(', ');
+      const more = openList.length > 15 ? ` ועוד ${openList.length - 15}` : '';
+      const msg = openList.length === 1
+        ? `לאוטובוס ${sample} כבר קיימת תקלה פתוחה.\n\nלפתוח תקלה נוספת בכל זאת?`
+        : `ל-${openList.length} אוטובוסים כבר קיימת תקלה פתוחה:\n${sample}${more}\n\nלפתוח תקלה נוספת עבורם בכל זאת?`;
+      if (!window.confirm(msg)) return;
+    }
+
     setLoading(true);
     setResult(null);
     try {
@@ -109,6 +121,11 @@ export default function OpenTakalotView() {
                 {check.duplicatesRemoved > 0 && (
                   <span className="text-xs font-bold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-full">{check.duplicatesRemoved} כפולים</span>
                 )}
+                {check.alreadyOpen?.length > 0 && (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900 bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-full">
+                    <AlertTriangle className="w-3.5 h-3.5" /> {check.alreadyOpen.length} כבר עם תקלה פתוחה
+                  </span>
+                )}
               </>
             )}
             {!checking && !check && <span className="text-xs text-slate-400">הדבק מספרים — המערכת תבדוק מול צי הרכב</span>}
@@ -116,6 +133,11 @@ export default function OpenTakalotView() {
           {!checking && check && (check.notFound?.length > 0 || check.invalid?.length > 0) && (
             <div className="text-xs text-slate-500" dir="ltr">
               לא בצי / לא תקין: {[...(check.notFound || []), ...(check.invalid || [])].join(', ')}
+            </div>
+          )}
+          {!checking && check?.alreadyOpen?.length > 0 && (
+            <div className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5" dir="ltr">
+              <span dir="rtl" className="font-bold">כבר עם תקלה פתוחה: </span>{check.alreadyOpen.join(', ')}
             </div>
           )}
         </div>
