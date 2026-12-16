@@ -389,16 +389,18 @@ export default function TakalotView({ onStartTreatment }) {
     }
   };
 
-  const counts = {
-    'פתוחה': takalot.filter(t => t.status === 'פתוחה').length,
-    'מתוזמנת': takalot.filter(t => t.status === 'מתוזמנת').length,
-    'בוצעה': takalot.filter(t => t.status === 'בוצעה').length
-  };
   const q = search.trim();
-  const statusFiltered = takalot.filter(t =>
-    t.status === tab &&
-    (!q || String(t.bus_number).includes(q) || String(t.short_number || '').includes(q) || (t.description || '').includes(q) || (t.product_name || '').includes(q))
-  );
+  const searching = q.length > 0;
+  const matchesQuery = (t) =>
+    !q || String(t.bus_number).includes(q) || String(t.short_number || '').includes(q) || (t.description || '').includes(q) || (t.product_name || '').includes(q);
+  const counts = {
+    'פתוחה': takalot.filter(t => t.status === 'פתוחה' && matchesQuery(t)).length,
+    'מתוזמנת': takalot.filter(t => t.status === 'מתוזמנת' && matchesQuery(t)).length,
+    'בוצעה': takalot.filter(t => t.status === 'בוצעה' && matchesQuery(t)).length
+  };
+  // While searching, span all statuses so a bus that was already handled still
+  // shows up (including בוצעה). Otherwise, scope to the active tab.
+  const statusFiltered = takalot.filter(t => (searching || t.status === tab) && matchesQuery(t));
   const operators = [...new Set(statusFiltered.map(t => t.operator || 'ללא מפעיל'))].sort((a, b) => a.localeCompare(b, 'he'));
   const activeOp = opFilter && operators.includes(opFilter) ? opFilter : null;
   const opScoped = activeOp ? statusFiltered.filter(t => (t.operator || 'ללא מפעיל') === activeOp) : statusFiltered;
@@ -408,15 +410,15 @@ export default function TakalotView({ onStartTreatment }) {
     return a.minutes == null ? 100000 : a.minutes; // no-schedule/shift-done = most free
   };
   // Base open list after the "free now" filter (drives city chips + recommendation).
-  const freeBase = (availFilter && tab === 'פתוחה')
+  const freeBase = (availFilter && tab === 'פתוחה' && !searching)
     ? opScoped.filter(t => availability[t.bus_number]?.available)
     : opScoped;
   let filtered = freeBase;
-  if (cityFilter && tab === 'פתוחה') {
+  if (cityFilter && tab === 'פתוחה' && !searching) {
     filtered = filtered.filter(t => (availability[t.bus_number]?.city || 'ללא עיר') === cityFilter);
   }
   // Smart order of the open list: urgent first, then the most free time.
-  if (tab === 'פתוחה' && (availFilter || byCity)) {
+  if (tab === 'פתוחה' && !searching && (availFilter || byCity)) {
     filtered = [...filtered].sort((a, b) => {
       const ua = a.severity === 'דחוף' ? 0 : 1;
       const ub = b.severity === 'דחוף' ? 0 : 1;
@@ -446,12 +448,23 @@ export default function TakalotView({ onStartTreatment }) {
   const totalFree = rankedFreeCities.reduce((s, [, n]) => s + n, 0);
   const topCity = rankedFreeCities[0] || null;
   // In the "done" tab, surface faults not yet closed in EDI at the top.
-  if (tab === 'בוצעה') {
+  if (tab === 'בוצעה' && !searching) {
     filtered = [...filtered].sort((a, b) => {
       const ea = a.is_edi_closed ? 1 : 0;
       const eb = b.is_edi_closed ? 1 : 0;
       if (ea !== eb) return ea - eb;
       return new Date(b.completed_at || 0) - new Date(a.completed_at || 0);
+    });
+  }
+  // While searching, show matches across all statuses in a sensible order:
+  // open first, then scheduled, then done — newest first within each.
+  if (searching) {
+    const rank = { 'פתוחה': 0, 'מתוזמנת': 1, 'בוצעה': 2, 'בוטלה': 3 };
+    filtered = [...opScoped].sort((a, b) => {
+      const ra = rank[a.status] ?? 9;
+      const rb = rank[b.status] ?? 9;
+      if (ra !== rb) return ra - rb;
+      return new Date(b.created_at || 0) - new Date(a.created_at || 0);
     });
   }
   const opCount = (op) => statusFiltered.filter(t => (t.operator || 'ללא מפעיל') === op).length;
@@ -498,6 +511,12 @@ export default function TakalotView({ onStartTreatment }) {
         )}
       </div>
 
+      {searching && (
+        <p className="text-[11px] text-slate-500 -mt-3 px-1">
+          מציג תוצאות מכל הסטטוסים — כולל תקלות שכבר בוצעו
+        </p>
+      )}
+
       <div className="flex gap-2">
         {TABS.map(t => (
           <button
@@ -530,7 +549,7 @@ export default function TakalotView({ onStartTreatment }) {
         </div>
       )}
 
-      {tab === 'פתוחה' && statusFiltered.length > 0 && (
+      {tab === 'פתוחה' && !searching && statusFiltered.length > 0 && (
         <div className="space-y-2">
           <button
             onClick={runSmart}
@@ -603,7 +622,7 @@ export default function TakalotView({ onStartTreatment }) {
       ) : filtered.length === 0 ? (
         <div className="bg-white rounded-2xl p-12 text-center border border-slate-200 space-y-3">
           <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-full mx-auto flex items-center justify-center"><CheckCircle2 className="w-8 h-8" /></div>
-          <h2 className="text-lg font-black text-slate-900">אין תקלות בקטגוריה זו</h2>
+          <h2 className="text-lg font-black text-slate-900">{searching ? 'לא נמצאו תקלות לחיפוש זה' : 'אין תקלות בקטגוריה זו'}</h2>
         </div>
       ) : (
         <div className="space-y-4">
