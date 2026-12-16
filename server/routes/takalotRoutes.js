@@ -469,6 +469,30 @@ router.patch('/:id/edi', requireAuth, (req, res) => {
   }
 });
 
+// DELETE /api/takalot/:id - Admin-only hard delete of a fault (open or done).
+router.delete('/:id', requireAdmin, (req, res) => {
+  try {
+    const takala = loadTakalaForUser(req, res);
+    if (!takala) return;
+
+    db.prepare('DELETE FROM takalot WHERE id = ?').run(takala.id);
+
+    logAudit(
+      req.user.id,
+      req.user.fullName,
+      'מחיקת תקלה יזומה',
+      'תקלה יזומה',
+      takala.id,
+      `תקלה #${takala.id} (אוטובוס ${takala.bus_number}, סטטוס "${takala.status}") נמחקה ע"י ${req.user.fullName}`
+    );
+
+    res.json({ success: true, id: takala.id });
+  } catch (err) {
+    safeError('Delete takala error:', err);
+    res.status(500).json({ error: 'שגיאה במחיקת התקלה' });
+  }
+});
+
 // GET /api/takalot/availability - For the open faults the user can see, check
 // live dispatch per bus and report which are free to treat now (no schedule,
 // shift finished, or a ≥2h break). Results are cached ~5 min in dispatchService.

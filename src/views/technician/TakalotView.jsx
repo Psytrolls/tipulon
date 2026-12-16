@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff, ChevronDown, BatteryCharging, Sparkles, Search, Download, ExternalLink } from 'lucide-react';
+import { AlertTriangle, Calendar, MapPin, Clock, Bus, Check, CheckCircle2, RefreshCw, Wrench, Copy, ClipboardCheck, Navigation, ClipboardList, Hand, RotateCcw, CloudOff, ChevronDown, BatteryCharging, Sparkles, Search, Download, ExternalLink, Trash2 } from 'lucide-react';
 
 // EDI app — "new call" page the technician opens to close a fault.
 const EDI_URL = 'https://edisbob.symcors.com:9040/newCall';
@@ -389,6 +389,26 @@ export default function TakalotView({ onStartTreatment }) {
     }
   };
 
+  // Admin-only hard delete of a fault (open or done). Irreversible — confirm first.
+  const deleteTakala = async (t) => {
+    const ok = window.confirm(`למחוק לצמיתות את התקלה של אוטובוס ${t.bus_number}?\n(${t.product_name || t.description || 'תקלה יזומה'})\n\nפעולה זו אינה הפיכה.`);
+    if (!ok) return;
+    setActionLoading(true);
+    try {
+      const res = await fetch(`/api/takalot/${t.id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if (res.ok) load();
+      else alert('מחיקת התקלה נכשלה');
+    } catch (err) {
+      console.error('Delete takala error:', err);
+      alert('שגיאה במחיקת התקלה');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const q = search.trim();
   const searching = q.length > 0;
   const matchesQuery = (t) =>
@@ -695,6 +715,11 @@ export default function TakalotView({ onStartTreatment }) {
                         <ClipboardList className="w-3.5 h-3.5" /> לא בוצע טיפול מונע — פתח
                       </button>
                     )}
+                    {isAdmin && (
+                      <button onClick={() => deleteTakala(t)} disabled={actionLoading} className="w-full py-2 border border-rose-200 text-rose-700 text-[13px] font-bold rounded-lg flex items-center justify-center gap-1.5 hover:bg-rose-50 transition-colors disabled:opacity-50">
+                        <Trash2 className="w-3.5 h-3.5" /> מחק תקלה
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -874,6 +899,16 @@ export default function TakalotView({ onStartTreatment }) {
                 <div className="mt-1.5 flex items-center justify-center gap-1.5 text-[11px] font-black text-amber-800 bg-amber-50 border border-amber-200 rounded-lg py-1.5">
                   <CloudOff className="w-3.5 h-3.5" /> סומן כבוצע — ממתין לסנכרון
                 </div>
+              )}
+
+              {isAdmin && (
+                <button
+                  onClick={() => deleteTakala(t)}
+                  disabled={actionLoading}
+                  className="mt-1.5 w-full py-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 text-[11px] font-bold rounded-lg flex items-center justify-center gap-1.5 border border-rose-200 disabled:opacity-50"
+                >
+                  <Trash2 className="w-3 h-3" /> מחק תקלה
+                </button>
               )}
             </div>
           );
