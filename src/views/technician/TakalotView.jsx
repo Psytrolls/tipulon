@@ -303,17 +303,8 @@ export default function TakalotView({ onStartTreatment }) {
     }
   };
 
-  // Build a ready-to-paste text block for closing the fault in the EDI app.
-  const buildEdiText = (t) => {
-    const lines = [
-      `אוטובוס: ${t.bus_number}`,
-      t.operator ? `מפעיל: ${t.operator}` : null,
-      `תקלה: ${t.product_name ? t.product_name + ' · ' : ''}${t.description || ''}`.trim(),
-      t.resolution ? `בוצע: ${t.resolution}` : null,
-      t.completed_at ? `תאריך ביצוע: ${formatWhen(t.completed_at)}` : null
-    ].filter(Boolean);
-    return lines.join('\n');
-  };
+  // For EDI we copy only what the technician wrote (the resolution note).
+  const buildEdiText = (t) => (t.resolution || '').trim();
 
   const copyEdi = async (t) => {
     const text = buildEdiText(t);

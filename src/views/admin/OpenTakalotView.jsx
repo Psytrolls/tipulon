@@ -71,6 +71,10 @@ export default function OpenTakalotView() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setResult(data);
+        // Clear the inputs so the next batch starts fresh.
+        setBusText('');
+        setDescription('');
+        setCheck(null);
       } else {
         alert(data.error || 'שגיאה בפתיחת תקלות');
       }
