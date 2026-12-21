@@ -20,6 +20,14 @@ services:
       - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY}
       - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY}
       - VAPID_SUBJECT=${VAPID_SUBJECT}
+      # EDI e-mail ingestion (auto-open takalot from symcotech mail)
+      - EDI_INGEST_ENABLED=${EDI_INGEST_ENABLED}
+      - IMAP_HOST=${IMAP_HOST}
+      - IMAP_PORT=${IMAP_PORT}
+      - IMAP_USER=${IMAP_USER}
+      - IMAP_PASS=${IMAP_PASS}
+      - EDI_FROM=${EDI_FROM}
+      - EDI_POLL_MINUTES=${EDI_POLL_MINUTES}
     volumes:
       - ./data:/app/data
       - /mnt/tank/tipulon_backups:/app/data/backups
