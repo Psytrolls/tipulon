@@ -9,6 +9,7 @@ import { authenticateUser, mustChangePinGuard } from './auth.js';
 import { startBackupScheduler } from './backupService.js';
 import { startWeeklyFleetSyncCron } from './services/fleetSyncService.js';
 import { startGarageStatusCron } from './services/dispatchService.js';
+import { startEdiIngestCron } from './services/emailIngestService.js';
 import { securityHeadersMiddleware, csrfOriginGuard, generalApiRateLimit } from './securityService.js';
 import { safeError } from './utils/logger.js';
 
@@ -29,6 +30,7 @@ initDatabase();
 startBackupScheduler();
 startWeeklyFleetSyncCron();
 startGarageStatusCron();
+startEdiIngestCron();
 
 const app = express();
 const PORT = process.env.PORT || 3000;

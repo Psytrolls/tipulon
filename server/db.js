@@ -223,6 +223,25 @@ export function initDatabase() {
   try { db.exec("ALTER TABLE takalot ADD COLUMN scheduled_window_minutes INTEGER"); } catch (e) {}
   try { db.exec("ALTER TABLE takalot ADD COLUMN resolution TEXT"); } catch (e) {}
 
+  // EDI email ingestion: extra fields for auto-opened faults from symcotech mail.
+  try { db.exec("ALTER TABLE takalot ADD COLUMN source TEXT"); } catch (e) {}
+  try { db.exec("ALTER TABLE takalot ADD COLUMN edi_call_number TEXT"); } catch (e) {}
+  try { db.exec("ALTER TABLE takalot ADD COLUMN edi_url TEXT"); } catch (e) {}
+  try { db.exec("ALTER TABLE takalot ADD COLUMN equip_type TEXT"); } catch (e) {}
+  try { db.exec("ALTER TABLE takalot ADD COLUMN asset_id TEXT"); } catch (e) {}
+  try { db.exec("ALTER TABLE takalot ADD COLUMN location TEXT"); } catch (e) {}
+  // One takala per EDI call number (dedup guard, even under races).
+  try { db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_takalot_edi_call ON takalot(edi_call_number) WHERE edi_call_number IS NOT NULL"); } catch (e) {}
+
+  // Tiny key/value store for ingestion watermarks and similar app state.
+  try {
+    db.exec(`CREATE TABLE IF NOT EXISTS app_config (
+      key TEXT PRIMARY KEY,
+      value TEXT,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`);
+  } catch (e) {}
+
   // Explicit mapping for sample short number from Dan spec
   try { db.exec("UPDATE buses SET short_number = '1687' WHERE bus_number = '14945702'"); } catch (e) {}
 
