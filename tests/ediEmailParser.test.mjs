@@ -83,6 +83,17 @@ t('line-number noise does not become the bus number', () => {
   assert.strictEqual(r.assetId, '68530303');
 });
 
+t('fault with non-תקלה subject (no communication) still opens', () => {
+  const r = parseEdiEmail({
+    subject: 'ולידטור באוטובוס - אין תקשורת-1088172',
+    text: '| שם לקוח: | מפעיל דן בדרום | | מספר פניה: | 1088172 |\n| נושא הפניה: | ולידטור באוטובוס - אין תקשורת |\n| מוצר: | ולידטור 430 - אוטובוס |\n| מלל הפניה: | תקלה מדווחת: אין תקשורת (616). מספר אוטובוס: 17776303. |\n| סטטוס |\n| פתוח |',
+  });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.callNumber, '1088172');
+  assert.strictEqual(r.equipType, 'אוטובוס');
+  assert.ok(r.busCandidates.includes('17776303'));
+});
+
 t('parses from raw HTML when no plain text part', () => {
   const r = parseEdiEmail(htmlMail);
   assert.strictEqual(r.ok, true);
