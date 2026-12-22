@@ -163,15 +163,14 @@ export function parseEdiEmail(mail = {}) {
 
   const description = (equipType !== 'אוטובוס' && formDesc) ? formDesc : body;
 
-  // Decide whether to open a takala: only faults (תקלה), never preventive
-  // maintenance (תחזוקה מונעת), and we must have a call number.
+  // Open everything EXCEPT preventive maintenance (תחזוקה מונעת). Faults arrive
+  // under many different subjects ("תקלה", "אין תקשורת", "ולידטור באוטובוס…"),
+  // so we must NOT require the literal word תקלה — we only exclude preventive.
   const isPreventive = /תחזוקה\s*מונעת/.test(topic);
-  const isFault = /תקלה/.test(topic);
   let ok = true;
   let reason = '';
   if (!callNumber) { ok = false; reason = 'no_call_number'; }
   else if (isPreventive) { ok = false; reason = 'preventive_maintenance'; }
-  else if (!isFault) { ok = false; reason = 'not_a_fault'; }
 
   return {
     ok,
