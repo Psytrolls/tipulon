@@ -21,6 +21,7 @@ import userRoutes from './routes/userRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import takalotRoutes from './routes/takalotRoutes.js';
 import pushRoutes from './routes/pushRoutes.js';
+import widgetRoutes from './routes/widgetRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -52,6 +53,10 @@ app.use(csrfOriginGuard);
 
 // General rate limiting across all API endpoints
 app.use('/api', generalApiRateLimit);
+
+// Public, token-guarded widget endpoints — mounted BEFORE auth so the phone
+// widget (which has no session) can read them with WIDGET_TOKEN.
+app.use('/api/widget', widgetRoutes);
 
 // Authentication session middleware
 app.use(authenticateUser);

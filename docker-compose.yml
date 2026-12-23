@@ -28,6 +28,8 @@ services:
       - IMAP_PASS=${IMAP_PASS}
       - EDI_FROM=${EDI_FROM}
       - EDI_POLL_MINUTES=${EDI_POLL_MINUTES}
+      # Token for the read-only phone-widget endpoint
+      - WIDGET_TOKEN=${WIDGET_TOKEN}
     volumes:
       - ./data:/app/data
       - /mnt/tank/tipulon_backups:/app/data/backups
