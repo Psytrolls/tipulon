@@ -10,9 +10,10 @@ function persistGarageStatus(busNumber, lat, lon, d) {
   // spot's station name contains מוסך).
   const inCharging = isInChargingZone(lat, lon) ? 1 : 0;
   const inGarage = (!inCharging && (isInGarageZone(lat, lon) || looksLikeGarage(d))) ? 1 : 0;
+  const city = (d && d.gpsCity) ? String(d.gpsCity) : null;
   try {
-    db.prepare("UPDATE buses SET in_garage = ?, in_charging = ?, garage_checked_at = datetime('now') WHERE bus_number = ?")
-      .run(inGarage, inCharging, busNumber);
+    db.prepare("UPDATE buses SET in_garage = ?, in_charging = ?, city = COALESCE(?, city), garage_checked_at = datetime('now') WHERE bus_number = ?")
+      .run(inGarage, inCharging, city, busNumber);
   } catch (e) { /* ignore */ }
 }
 
