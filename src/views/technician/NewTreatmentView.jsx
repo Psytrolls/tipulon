@@ -134,12 +134,15 @@ export default function NewTreatmentView({ onTreatmentCompleted, onOpenDepotMap,
   const handleSearchBus = async (numberToSearch = null) => {
     const targetNumber = (numberToSearch || busNumber).replace(/[^0-9]/g, '').trim();
     if (!targetNumber) {
-      setBusError('נא להזין מספר רישוי אוטובוס (7–8 ספרות)');
+      setBusError('נא להזין מספר אוטובוס (מלא 7–8 ספרות או מספר קצר)');
       return;
     }
 
+    // Allow a full license number (7–8 digits) OR a short number (3–6 digits,
+    // Dan Beer Sheva) — the server resolves a short number to the full bus.
     const validationErr = validateBusNumber(targetNumber);
-    if (validationErr) {
+    const looksShort = /^\d{3,6}$/.test(targetNumber);
+    if (validationErr && !looksShort) {
       setBusError(validationErr);
       return;
     }
@@ -155,7 +158,7 @@ export default function NewTreatmentView({ onTreatmentCompleted, onOpenDepotMap,
         throw new Error(data.error || 'שגיאה באיתור אוטובוס');
       }
       setBusInfo(data);
-      setBusNumber(targetNumber);
+      setBusNumber(data.busNumber || targetNumber);
       if (data.operator && data.operator !== operator) {
         setOperator(data.operator);
       }
@@ -558,7 +561,7 @@ export default function NewTreatmentView({ onTreatmentCompleted, onOpenDepotMap,
                 מספר אוטובוס (לוחית רישוי)
               </label>
               <span className="text-[11px] font-black text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200">
-                7–8 ספרות
+                מלא או קצר
               </span>
             </div>
 
@@ -572,7 +575,7 @@ export default function NewTreatmentView({ onTreatmentCompleted, onOpenDepotMap,
                   value={busNumber}
                   onChange={(e) => setBusNumber(e.target.value.replace(/[^0-9]/g, ''))}
                   onKeyDown={(e) => e.key === 'Enter' && handleSearchBus()}
-                  placeholder="הקלד מספר רישוי..."
+                  placeholder="מספר מלא או קצר..."
                   className="w-full pl-9 pr-4 py-3.5 bg-slate-50 border-2 border-slate-200 rounded-2xl text-lg font-black text-slate-900 focus:bg-white focus:border-emerald-600 focus:ring-4 focus:ring-emerald-500/10 focus:outline-none transition-all placeholder:text-slate-400 placeholder:text-sm placeholder:font-normal font-mono"
                   dir="ltr"
                 />

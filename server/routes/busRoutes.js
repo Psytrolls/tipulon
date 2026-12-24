@@ -309,10 +309,16 @@ router.get('/', requireAuth, (req, res) => {
 // GET /api/buses/search/:busNumber
 router.get('/search/:busNumber', requireAuth, async (req, res) => {
   try {
-    const busNumber = req.params.busNumber.replace(/[^0-9]/g, '').trim();
+    let busNumber = req.params.busNumber.replace(/[^0-9]/g, '').trim();
     const validationError = validateBusNumber(busNumber);
     if (validationError) {
-      return res.status(400).json({ error: validationError });
+      // Maybe they typed a short number (Dan Beer Sheva) — resolve it to the full bus number.
+      const byShort = db.prepare('SELECT bus_number FROM buses WHERE short_number = ? LIMIT 1').get(busNumber);
+      if (byShort && byShort.bus_number) {
+        busNumber = byShort.bus_number;
+      } else {
+        return res.status(400).json({ error: validationError });
+      }
     }
 
     const busStmt = db.prepare(`
